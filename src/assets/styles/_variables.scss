@@ -1,0 +1,47 @@
+// 디자인 시안(Onestep-Figma Source SVG)에서 뽑은 값. 색은 CSS 변수(main.scss :root)로도 노출한다.
+
+// 반응형 기준: 모바일 360 · 태블릿 768 · 데스크톱 1280
+$bp-mobile: 360px;
+$bp-tablet: 768px;
+$bp-desktop: 1280px;
+
+// 글자색
+$color-text: #0c3926;
+$color-text-sub: #446357;
+$color-accent: #307c55;
+$color-accent-strong: #267047;
+$color-link: #408a32;
+$color-danger: #b3261e;
+
+// 입력칸
+$color-field-border: #cddfd1;
+
+// 유리 카드
+$glass-fill: rgb(255 255 255 / 73%);
+$glass-shadow: rgb(48 124 85 / 5.5%);
+
+// 초록 알약 버튼 (시안의 linearGradient #g)
+$button-gradient: linear-gradient(
+  180deg,
+  #faffc5 0%,
+  #dcff97 20%,
+  #b1e769 69%,
+  #e3ffac 92%,
+  #abdd3f 100%
+);
+$button-border: #80b638;
+$button-shadow: rgb(64 138 50 / 18%);
+
+$radius-card: 24px;
+$radius-field: 16px;
+
+$font-family:
+  'Pretendard Variable',
+  Pretendard,
+  -apple-system,
+  BlinkMacSystemFont,
+  system-ui,
+  'Apple SD Gothic Neo',
+  'Noto Sans KR',
+  'Malgun Gothic',
+  sans-serif;

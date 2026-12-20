@@ -1,0 +1,308 @@
+/**
+ * 영상편지 통화 (SCR-SES-003). mediapipe-client 를 감싸 서버 제출·종료·카메라 정리를 한곳에서 맡는다.
+ * 프론트 전달사항 2 (12/20) 기준:
+ * - 말이 끝나거나(onAutoSpeechEnded) 무응답(onNoResponse)이면 같은 handleAttempt 로 서버에 보내고,
+ *   피드백 음성을 끝까지 들려준 뒤 서버의 finished 를 돌려준다. false 면 카메라를 켠 채 다음 시도를 듣는다.
+ * - 종료는 finished 로만 판단한다 (attemptNo 는 무응답을 포함한 순번이라 3을 넘을 수 있다).
+ * - 판정을 기다리거나 피드백을 재생하는 동안 카메라를 끄거나 영상을 숨기지 않는다.
+ * - mediapipe-client 는 카메라·마이크를 끄지 않으므로 통화가 끝나면(finished, 그만하기, 화면 이탈) 여기서 끈다.
+ * - 원본 영상은 서버로 보내지 않는다 (NF1305). 측정값과 말한 구간 음성만 보낸다.
+ */
+import { onBeforeUnmount, readonly, ref, shallowRef } from 'vue'
+
+import { finishSession, submitVideoLetter } from '@/api/game'
+import { isApiError } from '@/api/http'
+import type { CommLevel } from '@/types/member'
+import type { Emotion } from '@/types/topic'
+import type { FeedbackAudio, VideoLetterMetadata, VideoLetterResult } from '@/types/game'
+
+import { endingOf, type CallEnding } from './messages'
+import type {
+  FrameMetrics,
+  TurnMetrics,
+  TurnState,
+  VideoLetterAi,
+} from './client/useVideoLetterAi.js'
+import type { NpcSide } from './client/types.js'
+
+/** 피드백 음성 음량 (NF1307: 0.5 이하) */
+const FEEDBACK_VOLUME = 0.45
+/** 체험 모드: 카메라 없이 이 간격으로 말한 것처럼 제출한다 */
+const DEMO_ATTEMPT_MS = 4000
+
+/** 체험 모드에서 보내는 측정값 (서버로 가지 않고 체험 응답이 돌아온다) */
+const DEMO_METRICS: TurnMetrics = {
+  detectedEmotion: 'HAPPY',
+  confidence: 0.8,
+  peakConfidence: 0.9,
+  targetMatchRatio: 70,
+  targetMatchedDurationMs: 1500,
+  eyeContactRatio: 80,
+  facePresenceRatio: 100,
+  emotionScores: {},
+  isExpressionOk: true,
+  expressionCue: 'NONE',
+  exceptionType: null,
+}
+
+export type CallPhase =
+  /** 카메라 권한·얼굴 인식 모델 준비 */
+  | 'preparing'
+  /** 통화 중 (듣기·말하기·판정·피드백은 turnState 로 구분) */
+  | 'calling'
+  /** 성공·차단·기회 소진으로 끝남 */
+  | 'finished'
+  /** 그만하기로 끝남 */
+  | 'stopped'
+  /** 카메라를 쓸 수 없음 */
+  | 'unavailable'
+
+export interface VideoLetterCallOptions {
+  sessionId: number
+  commLevel: CommLevel
+  targetEmotion: Emotion
+  /** 아이 화면 기준 친구가 있는 쪽 (눈맞춤 판정). 위아래로 나눈 화면이면 TOP */
+  npcSide?: NpcSide
+}
+
+/** 서버 metadata 파트로 보낼 값만 고른다 */
+function toMetadata(metrics: TurnMetrics): VideoLetterMetadata {
+  const metadata: VideoLetterMetadata = {
+    confidence: metrics.confidence,
+    peakConfidence: metrics.peakConfidence,
+    targetMatchRatio: metrics.targetMatchRatio,
+    eyeContactRatio: metrics.eyeContactRatio,
+    isExpressionOk: metrics.isExpressionOk,
+    expressionCue: metrics.expressionCue,
+    targetMatchedDurationMs: Math.round(metrics.targetMatchedDurationMs),
+    facePresenceRatio: metrics.facePresenceRatio,
+    emotionScores: metrics.emotionScores,
+  }
+  if (metrics.detectedEmotion) {
+    metadata.detectedEmotion = metrics.detectedEmotion
+  }
+  if (metrics.exceptionType) {
+    metadata.exceptionType = metrics.exceptionType
+  }
+  if (typeof metrics.speechStartLatencyMs === 'number') {
+    metadata.speechStartLatencyMs = Math.round(metrics.speechStartLatencyMs)
+  }
+  if (typeof metrics.speechDurationMs === 'number') {
+    metadata.speechDurationMs = Math.round(metrics.speechDurationMs)
+  }
+  if (typeof metrics.lowVolumeDetected === 'boolean') {
+    metadata.lowVolumeDetected = metrics.lowVolumeDetected
+  }
+  return metadata
+}
+
+export function useVideoLetterCall(options: VideoLetterCallOptions) {
+  const phase = ref<CallPhase>('preparing')
+  const turnState = ref<TurnState>('IDLE')
+  /** 가장 최근 시도의 서버 응답 */
+  const lastResult = shallowRef<VideoLetterResult | null>(null)
+  const remainingChances = ref<number | null>(null)
+  const ending = ref<CallEnding | null>(null)
+  /** 실시간 표정·눈맞춤. 참고용이며 "성공"으로 보여 주지 않는다 */
+  const liveFrame = shallowRef<FrameMetrics | null>(null)
+  const volume = ref(0)
+  /** 제출 실패 등 화면에 잠깐 보여 줄 안내 */
+  const notice = ref('')
+
+  let ai: VideoLetterAi | null = null
+  let stream: MediaStream | null = null
+  let finishRequested = false
+  let disposed = false
+  let demoTimer: number | undefined
+
+  function stopTracks() {
+    stream?.getTracks().forEach((track) => track.stop())
+    stream = null
+  }
+
+  /** 서버 세션을 끝낸다 (리포트 생성 시작). 여러 경로에서 불려도 한 번만 보낸다 */
+  async function requestFinish() {
+    if (finishRequested) {
+      return
+    }
+    finishRequested = true
+    try {
+      await finishSession(options.sessionId)
+    } catch (error) {
+      // 이미 끝난 세션(409 등)이면 서버가 리포트를 만들고 있으므로 넘어간다
+      if (!isApiError(error) || error.code === 'NETWORK_ERROR') {
+        finishRequested = false
+        throw error
+      }
+    }
+  }
+
+  async function handleAttempt(metrics: TurnMetrics, audio: Blob | null) {
+    if (disposed) {
+      return { finished: true }
+    }
+    notice.value = ''
+    let result: VideoLetterResult
+    try {
+      result = await submitVideoLetter(options.sessionId, toMetadata(metrics), audio ?? undefined)
+    } catch (error) {
+      // 제출이 실패해도 통화는 이어 간다. 다음 시도를 다시 듣는다
+      notice.value =
+        isApiError(error) && error.code === 'NETWORK_ERROR'
+          ? '서버에 연결할 수 없어요. 한 번 더 말해 볼까요?'
+          : '잠깐 문제가 생겼어요. 한 번 더 말해 볼까요?'
+      return { finished: false }
+    }
+    if (disposed) {
+      return { finished: true }
+    }
+    lastResult.value = result
+    remainingChances.value = result.remainingChances
+
+    if (!result.isBlocked && result.feedbackAudios.length > 0) {
+      await speak(result.feedbackAudios)
+    }
+    if (result.finished) {
+      ending.value = endingOf(result)
+      phase.value = 'finished'
+      stopTracks()
+      await requestFinish().catch(() => {
+        notice.value = '연습 기록을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
+      })
+    }
+    return { finished: result.finished }
+  }
+
+  /** 친구 음성을 끝까지 들려준다. 통화 중에는 그동안 아이 말로 오인하지 않게 VAD 를 멈춘다 */
+  async function speak(clips: FeedbackAudio[]) {
+    if (ai) {
+      await ai.playFeedbackAudioSequence(clips, FEEDBACK_VOLUME)
+      return
+    }
+    for (const clip of clips) {
+      await new Promise<void>((resolve) => {
+        const audio = new Audio(`data:${clip.mimeType || 'audio/mpeg'};base64,${clip.audioBase64}`)
+        audio.volume = FEEDBACK_VOLUME
+        audio.onended = () => resolve()
+        audio.onerror = () => resolve()
+        audio.play().catch(() => resolve())
+      })
+    }
+  }
+
+  /** 체험 모드: 카메라를 켜지 않고, 몇 초마다 말한 것처럼 제출해 화면 흐름을 보여 준다 */
+  function startDemo() {
+    phase.value = 'calling'
+    turnState.value = 'LISTENING'
+    const tick = () => {
+      demoTimer = window.setTimeout(async () => {
+        if (disposed || phase.value !== 'calling') {
+          return
+        }
+        turnState.value = 'EVALUATING'
+        const { finished } = await handleAttempt(DEMO_METRICS, new Blob(['demo']))
+        if (!finished && phase.value === 'calling') {
+          turnState.value = 'LISTENING'
+          tick()
+        }
+      }, DEMO_ATTEMPT_MS)
+    }
+    tick()
+  }
+
+  /** 카메라·마이크를 켜고 통화를 시작한다 */
+  async function start(videoElement: HTMLVideoElement) {
+    phase.value = 'preparing'
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: { echoCancellation: true, noiseSuppression: true },
+      })
+    } catch {
+      phase.value = 'unavailable'
+      return
+    }
+    if (disposed) {
+      stopTracks()
+      return
+    }
+    videoElement.srcObject = stream
+    videoElement.muted = true
+    await videoElement.play().catch(() => undefined)
+
+    // 얼굴 인식 모델(수 MB)은 이 화면에서만 불러온다
+    const client = await import('./client/useVideoLetterAi.js')
+    ai = client.useVideoLetterAi()
+    try {
+      await ai.preloadFaceLandmarker({
+        wasmPath: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${__MEDIAPIPE_VERSION__}/wasm`,
+      })
+    } catch {
+      phase.value = 'unavailable'
+      stopTracks()
+      return
+    }
+    if (disposed) {
+      stopTracks()
+      return
+    }
+    phase.value = 'calling'
+    await ai.startHandsFreeSession({
+      videoElement,
+      audioStream: stream,
+      commLevel: options.commLevel,
+      targetEmotion: options.targetEmotion,
+      npcSide: options.npcSide ?? 'LEFT',
+      continuous: true,
+      onTurnStateChange: (state) => {
+        turnState.value = state
+      },
+      onFrame: (metrics) => {
+        liveFrame.value = metrics
+      },
+      onVolume: (level) => {
+        volume.value = level
+      },
+      onAutoSpeechEnded: ({ metrics, audioBlob }) => handleAttempt(metrics, audioBlob),
+      onNoResponse: (metrics) => handleAttempt(metrics, null),
+    })
+  }
+
+  /** 그만하기: 통화 중지 → 카메라·마이크 끄기 → 세션 종료(리포트 생성) */
+  async function stop() {
+    if (phase.value === 'finished' || phase.value === 'stopped') {
+      return
+    }
+    phase.value = 'stopped'
+    window.clearTimeout(demoTimer)
+    await ai?.stopCall().catch(() => undefined)
+    stopTracks()
+    await requestFinish()
+  }
+
+  /** 화면을 떠날 때: 통화와 카메라만 정리한다 (세션 종료는 그만하기·finished 에서만) */
+  function dispose() {
+    disposed = true
+    window.clearTimeout(demoTimer)
+    void ai?.stopCall().catch(() => undefined)
+    stopTracks()
+  }
+
+  onBeforeUnmount(dispose)
+
+  return {
+    phase: readonly(phase),
+    turnState: readonly(turnState),
+    lastResult,
+    remainingChances: readonly(remainingChances),
+    ending: readonly(ending),
+    liveFrame,
+    volume: readonly(volume),
+    notice: readonly(notice),
+    start,
+    startDemo,
+    speak,
+    stop,
+    dispose,
+  }
+}

@@ -1,0 +1,29 @@
+@use 'variables' as *;
+
+// Pretendard v1.3.9 가변 글꼴 (SIL OFL 1.1, src/assets/fonts/Pretendard-LICENSE.txt)
+@font-face {
+  font-family: 'Pretendard Variable';
+  font-style: normal;
+  font-weight: 45 920;
+  font-display: swap;
+  src: url('@/assets/fonts/PretendardVariable.woff2') format('woff2-variations');
+}
+
+body {
+  font-family: $font-family;
+  color: $color-text;
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+
+// 화면 읽기 프로그램에만 읽히는 글
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
