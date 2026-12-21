@@ -12,6 +12,8 @@ import jiyuBodyUrl from '@/assets/images/character/npc-jiyu.webp'
 import minsuBodyUrl from '@/assets/images/character/npc-minsu.webp'
 import StageParticles, { type ParticleState } from '@/components/session/StageParticles.vue'
 import { npcFace } from '@/game/npcFaces'
+import { characterTint } from '@/game/village/Daylight'
+import type { TimeOfDay, WeatherType } from '@/types/game'
 import type { Emotion, PlaceCode } from '@/types/topic'
 
 export type NpcMotionState = ParticleState
@@ -24,9 +26,20 @@ const props = withDefaults(
     name: string
     motionState: NpcMotionState
     motionNonce?: number
+    weather?: WeatherType
+    timeOfDay?: TimeOfDay
   }>(),
-  { motionNonce: 0 },
+  { motionNonce: 0, weather: 'SUNNY', timeOfDay: 'DAY' },
 )
+
+const atmosphereFilter = computed(() => {
+  const { stageFilter } = characterTint(props.weather, props.timeOfDay)
+  const shadow =
+    props.timeOfDay === 'NIGHT'
+      ? 'drop-shadow(0 14px 28px rgb(8 16 34 / 45%))'
+      : 'drop-shadow(0 14px 26px rgb(18 42 26 / 24%))'
+  return stageFilter === 'none' ? shadow : `${stageFilter} ${shadow}`
+})
 
 const isMinsu = computed(() => props.modelKey === 'npc_minsu')
 const isJiyu = computed(() => props.modelKey === 'npc_jiyu')
@@ -349,7 +362,7 @@ onBeforeUnmount(() => {
     <StageParticles :place="place" :motion-state="motionState" :motion-nonce="motionNonce" />
 
     <div class="npc-rig__clip">
-      <div ref="characterEl" class="npc-rig__character">
+      <div ref="characterEl" class="npc-rig__character" :style="{ filter: atmosphereFilter }">
         <template v-if="hasRig && bodySrc">
           <!-- 몸통 레이어 (숨쉬기) -->
           <div ref="bodyEl" class="npc-rig__body-wrap">
@@ -434,7 +447,7 @@ onBeforeUnmount(() => {
   }
 
   // 모바일 가로 화면은 세로가 짧으므로 상단 배지와 모자가 겹치지 않게 축소한다
-  @media (orientation: landscape) and (max-height: 540px) {
+  @include landscape-compact {
     --rig-w: clamp(86px, 22dvh, 118px);
   }
 }
@@ -463,7 +476,12 @@ onBeforeUnmount(() => {
   height: 100%;
   transform-origin: 50% 94%;
   filter: drop-shadow(0 14px 26px rgb(18 42 26 / 24%));
+  transition: filter 0.55s ease;
   will-change: transform;
+
+  @include reduced-motion {
+    transition: none;
+  }
 }
 
 .npc-rig__body-wrap {

@@ -1213,6 +1213,11 @@ onMounted(loadInitial)
   @include desktop {
     padding: 44px 52px 68px;
   }
+
+  @include landscape-compact {
+    max-width: 960px;
+    padding: 16px 20px 28px;
+  }
 }
 
 .expert__topbar {
@@ -1221,6 +1226,10 @@ onMounted(loadInitial)
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 18px;
+
+  @include landscape-compact {
+    margin-bottom: 12px;
+  }
 }
 
 .expert__back {
@@ -1279,6 +1288,10 @@ onMounted(loadInitial)
   @include tablet {
     padding: 0 32px;
   }
+
+  @include landscape-compact {
+    padding: 0 18px;
+  }
 }
 
 .expert__tab {
@@ -1304,11 +1317,15 @@ onMounted(loadInitial)
   border-bottom: 1px solid #e0ece3;
   background: #f6faf7;
 
-  @include tablet {
+  @include guardian-rail {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     padding: 12px 32px;
+  }
+
+  @include landscape-compact {
+    padding: 10px 18px;
   }
 
   &.is-editing {
@@ -1461,7 +1478,7 @@ onMounted(loadInitial)
   padding-bottom: 16px;
   border-bottom: 2px solid #113322;
 
-  @include tablet {
+  @include guardian-rail {
     flex-direction: row;
     align-items: flex-end;
     justify-content: space-between;
@@ -1483,7 +1500,7 @@ onMounted(loadInitial)
 .doc-head__meta {
   font-variant-numeric: tabular-nums;
 
-  @include tablet {
+  @include guardian-rail {
     text-align: right;
   }
 }
@@ -1495,7 +1512,7 @@ onMounted(loadInitial)
   border-radius: 12px;
   background: #f6faf7;
 
-  @include tablet {
+  @include guardian-rail {
     grid-template-columns: repeat(4, 1fr);
   }
 }
@@ -1507,7 +1524,7 @@ onMounted(loadInitial)
   gap: 4px;
   border-bottom: 1px solid #e0ece3;
 
-  @include tablet {
+  @include guardian-rail {
     border-bottom: none;
   }
 
@@ -1515,7 +1532,7 @@ onMounted(loadInitial)
     border-left: 1px solid #e0ece3;
   }
 
-  @include tablet {
+  @include guardian-rail {
     & + & {
       border-left: 1px solid #e0ece3;
     }

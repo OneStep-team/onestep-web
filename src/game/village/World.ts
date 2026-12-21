@@ -114,6 +114,8 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
 
   const walk = createWalk(canvas, stick, render, collision)
   map.add(walk.player)
+  npcs.setAtmosphere(currentWeather, currentTimeOfDay)
+  walk.setAtmosphere(currentWeather, currentTimeOfDay)
 
   let visibility: ReturnType<typeof createVisibility> | undefined
   const sight = { value: 0 }
@@ -249,6 +251,8 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
 
   function applySceneAtmosphere(refreshShadow = false) {
     applyAtmosphere(lights, currentWeather, currentTimeOfDay)
+    npcs.setAtmosphere(currentWeather, currentTimeOfDay)
+    walk.setAtmosphere(currentWeather, currentTimeOfDay)
 
     const cloudyOrRainy = currentWeather === 'CLOUDY' || currentWeather === 'RAINY'
     if (currentTimeOfDay === 'NIGHT') {

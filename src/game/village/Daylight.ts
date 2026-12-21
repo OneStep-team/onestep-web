@@ -239,6 +239,85 @@ export function resolveTimeOfDay(now = new Date(), isDay?: boolean | null): Time
   return 'NIGHT'
 }
 
+export interface CharacterAtmosphere {
+  /** 3D 스프라이트(주인공·NPC·주민) 곱셈 색 (낮 맑음 = 0xffffff) */
+  spriteColor: number
+  /** 주인공 발밑 그림자 투명도 배율 */
+  shadowScale: number
+  /** 2D 1인칭 대화·웰컴 캐릭터 환경 광원 필터 (표정 가독성 유지) */
+  stageFilter: string
+}
+
+const CHARACTER_ATMOSPHERE_PRESETS: Record<TimeOfDay, Record<WeatherType, CharacterAtmosphere>> = {
+  DAY: {
+    SUNNY: { spriteColor: 0xffffff, shadowScale: 1.0, stageFilter: 'none' },
+    CLOUDY: {
+      spriteColor: 0xe6edf4,
+      shadowScale: 0.78,
+      stageFilter: 'brightness(0.94) saturate(0.92)',
+    },
+    RAINY: {
+      spriteColor: 0xcbd8e6,
+      shadowScale: 0.65,
+      stageFilter: 'brightness(0.88) saturate(0.86)',
+    },
+    SNOWY: {
+      spriteColor: 0xf4f8ff,
+      shadowScale: 0.82,
+      stageFilter: 'brightness(0.98) saturate(0.95)',
+    },
+  },
+  SUNSET: {
+    SUNNY: {
+      spriteColor: 0xffd2ae,
+      shadowScale: 0.88,
+      stageFilter: 'brightness(0.92) sepia(0.18) saturate(1.12) hue-rotate(-8deg)',
+    },
+    CLOUDY: {
+      spriteColor: 0xdcb8b0,
+      shadowScale: 0.72,
+      stageFilter: 'brightness(0.88) sepia(0.14) saturate(0.96)',
+    },
+    RAINY: {
+      spriteColor: 0xc2aebc,
+      shadowScale: 0.6,
+      stageFilter: 'brightness(0.84) sepia(0.10) saturate(0.88)',
+    },
+    SNOWY: {
+      spriteColor: 0xf0d6cc,
+      shadowScale: 0.78,
+      stageFilter: 'brightness(0.94) sepia(0.12) saturate(1.02)',
+    },
+  },
+  NIGHT: {
+    SUNNY: {
+      spriteColor: 0x8ea7d1,
+      shadowScale: 0.55,
+      stageFilter: 'brightness(0.76) contrast(1.04) saturate(0.84) hue-rotate(8deg)',
+    },
+    CLOUDY: {
+      spriteColor: 0x7e94ba,
+      shadowScale: 0.48,
+      stageFilter: 'brightness(0.72) contrast(1.04) saturate(0.80) hue-rotate(8deg)',
+    },
+    RAINY: {
+      spriteColor: 0x7286a6,
+      shadowScale: 0.44,
+      stageFilter: 'brightness(0.69) contrast(1.03) saturate(0.76) hue-rotate(8deg)',
+    },
+    SNOWY: {
+      spriteColor: 0xa6bce0,
+      shadowScale: 0.6,
+      stageFilter: 'brightness(0.81) contrast(1.03) saturate(0.86) hue-rotate(6deg)',
+    },
+  },
+}
+
+/** 실시간 날씨와 시간대에 맞는 3D·2D 캐릭터 밝기·색조를 돌려준다 */
+export function characterTint(weather: WeatherType, timeOfDay: TimeOfDay): CharacterAtmosphere {
+  return CHARACTER_ATMOSPHERE_PRESETS[timeOfDay][weather]
+}
+
 /** 실시간 날씨와 시간대에 맞춰 태양/달 위치·조명·안개 색을 바꾼다 */
 export function applyAtmosphere(
   lights: VillageLights,
@@ -289,12 +368,12 @@ export function softenColors(root: T.Object3D, sight?: { value: number }) {
             '#include <clipping_planes_fragment>',
             `
           #include <clipping_planes_fragment>
-          if (uSight > 0. && vViewPosition.z < uSight - .38) {
+          if (uSight > 0. && vViewPosition.z < uSight - .55) {
             vec2 p = vViewPosition.xy * uSight / max(.05, vViewPosition.z);
-            p.y -= .30;
-            float edge = length(p / vec2(.94, 1.10));
+            p.y -= .34;
+            float edge = length(p / vec2(.44, .64));
             float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-            if (edge < .76 + noise * .32) discard;
+            if (edge < .64 + noise * .16) discard;
           }
         `,
           )

@@ -485,6 +485,10 @@ onMounted(load)
   @include desktop {
     padding: 44px 52px 68px;
   }
+
+  @include landscape-compact {
+    padding: 16px 20px 28px;
+  }
 }
 
 .topic__topbar {
@@ -507,6 +511,10 @@ onMounted(load)
     font-weight: 700;
     letter-spacing: -0.02em;
     color: #113322;
+
+    @include landscape-compact {
+      font-size: 21px;
+    }
   }
 
   p {
@@ -538,8 +546,13 @@ onMounted(load)
   gap: 20px;
   align-items: start;
 
-  @include desktop {
+  @media (min-width: 820px) {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+
+  @include landscape-compact {
+    margin-top: 14px;
+    gap: 14px;
   }
 }
 
@@ -555,6 +568,11 @@ onMounted(load)
   flex-direction: column;
   gap: 10px;
 
+  @include landscape-compact {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+
   & + & {
     border-top: 1px solid #e0ece3;
   }
@@ -565,7 +583,7 @@ onMounted(load)
   grid-template-columns: 1fr;
   gap: 16px;
 
-  @include tablet {
+  @include guardian-rail {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -609,7 +627,7 @@ onMounted(load)
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 
-  @include tablet {
+  @include guardian-rail {
     grid-template-columns: repeat(5, 1fr);
   }
 }
@@ -773,9 +791,14 @@ onMounted(load)
   flex-direction: column;
   gap: 18px;
 
-  @include desktop {
+  @media (min-width: 820px) {
     position: sticky;
-    top: 28px;
+    top: 20px;
+  }
+
+  @include landscape-compact {
+    padding: 16px;
+    gap: 12px;
   }
 }
 

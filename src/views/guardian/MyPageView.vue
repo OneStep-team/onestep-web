@@ -419,6 +419,12 @@ onMounted(load)
   @include desktop {
     padding: 72px 62px 64px;
   }
+
+  @include landscape-compact {
+    max-width: 960px;
+    padding: 16px 20px 28px;
+    gap: 12px;
+  }
 }
 
 .mypage__title {
@@ -430,11 +436,20 @@ onMounted(load)
   @include tablet {
     font-size: 38px;
   }
+
+  @include landscape-compact {
+    margin-bottom: 4px;
+    font-size: 24px;
+  }
 }
 
 .mypage__card {
   @include glass-card;
   padding: 22px 24px;
+
+  @include landscape-compact {
+    padding: 14px 18px;
+  }
 
   h2 {
     font-size: 19px;
@@ -479,6 +494,12 @@ onMounted(load)
   gap: 10px 20px;
   margin-top: 16px;
   font-size: 15px;
+
+  @media (orientation: landscape) and (max-height: 540px) and (min-width: 680px) {
+    margin-top: 10px;
+    gap: 8px 16px;
+    grid-template-columns: repeat(2, max-content minmax(0, 1fr));
+  }
 
   dt {
     font-weight: 700;

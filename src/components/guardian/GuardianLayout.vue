@@ -117,9 +117,13 @@ onMounted(() => {
   background: linear-gradient(160deg, #f1fbf2 0%, #e4f5e6 45%, #f6fcf4 100%) fixed;
   color: $color-text;
 
-  @include tablet {
+  @include guardian-rail {
     display: grid;
     grid-template-columns: 220px 1fr;
+  }
+
+  @include landscape-compact {
+    grid-template-columns: 184px 1fr;
   }
 
   @include desktop {
@@ -131,7 +135,7 @@ onMounted(() => {
   // 아래 탭 막대만큼 비운다
   padding-bottom: calc(76px + env(safe-area-inset-bottom));
 
-  @include tablet {
+  @include guardian-rail {
     padding-bottom: 0;
   }
 }
@@ -139,7 +143,7 @@ onMounted(() => {
 .guardian__side {
   display: none;
 
-  @include tablet {
+  @include guardian-rail {
     position: sticky;
     top: 0;
     height: 100dvh;
@@ -150,6 +154,12 @@ onMounted(() => {
     background: rgb(255 255 255 / 72%);
     border-right: 1px solid rgb(255 255 255 / 90%);
     backdrop-filter: blur(14px);
+    overflow-y: auto;
+  }
+
+  @include landscape-compact {
+    gap: 10px;
+    padding: 12px 10px 10px;
   }
 }
 
@@ -157,6 +167,11 @@ onMounted(() => {
   width: 150px;
   height: auto;
   margin-left: 10px;
+
+  @include landscape-compact {
+    width: 104px;
+    margin-left: 6px;
+  }
 }
 
 .guardian__child {
@@ -164,6 +179,11 @@ onMounted(() => {
   align-items: center;
   gap: 14px;
   padding-left: 8px;
+
+  @include landscape-compact {
+    gap: 8px;
+    padding-left: 4px;
+  }
 }
 
 .guardian__avatar {
@@ -171,17 +191,30 @@ onMounted(() => {
   height: 52px;
   border-radius: 50%;
   object-fit: cover;
+
+  @include landscape-compact {
+    width: 34px;
+    height: 34px;
+  }
 }
 
 .guardian__child-name {
   font-size: 20px;
   font-weight: 700;
+
+  @include landscape-compact {
+    font-size: 15px;
+  }
 }
 
 .guardian__menu {
   display: flex;
   flex-direction: column;
   gap: 10px;
+
+  @include landscape-compact {
+    gap: 4px;
+  }
 }
 
 .guardian__menu-item {
@@ -196,6 +229,12 @@ onMounted(() => {
   text-decoration: none;
   transition: background 0.15s;
   @include focus-ring;
+
+  @include landscape-compact {
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
 
   &:hover {
     background: rgb(214 241 195 / 45%);
@@ -214,6 +253,12 @@ onMounted(() => {
   color: #fff;
   font-size: 13px;
   text-align: center;
+
+  @include landscape-compact {
+    min-width: 20px;
+    padding: 1px 6px;
+    font-size: 11px;
+  }
 }
 
 .guardian__exit {
@@ -226,6 +271,12 @@ onMounted(() => {
   font-size: 15px;
   font-weight: 600;
   @include focus-ring;
+
+  @include landscape-compact {
+    gap: 6px;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
 }
 
 .guardian__main {
@@ -243,7 +294,7 @@ onMounted(() => {
   box-shadow: 0 -1px 0 rgb(48 124 85 / 8%);
   backdrop-filter: blur(12px);
 
-  @include tablet {
+  @include guardian-rail {
     display: none;
   }
 }
