@@ -391,7 +391,9 @@ onBeforeUnmount(() => {
           :time-of-day="stage?.timeOfDay.value ?? 'DAY'"
         />
         <div class="chat__card">
-          <span class="chat__name">{{ npcName }}</span>
+          <div class="chat__badges">
+            <span class="chat__name">{{ npcName }}</span>
+          </div>
           <h2 class="chat__line">함께해 줘서 고마워!</h2>
           <p class="chat__done-sub">오늘의 대화를 마쳤어요.</p>
           <div class="chat__closing">
@@ -421,16 +423,24 @@ onBeforeUnmount(() => {
         />
 
         <div class="chat__card">
-          <span class="chat__name">{{ npcName }}</span>
-
-          <div v-if="hint && (hintKind === 'unknown' || highlightIndex !== null)" class="chat__hint-chip">
-            <Lightbulb :size="14" aria-hidden="true" />
-            친구의 힌트
+          <div class="chat__badges">
+            <span class="chat__name">{{ npcName }}</span>
+            <Transition name="chip-fade">
+              <span
+                v-if="hint && (hintKind === 'unknown' || highlightIndex !== null)"
+                class="chat__hint-chip"
+              >
+                <Lightbulb :size="14" aria-hidden="true" />
+                친구의 힌트
+              </span>
+            </Transition>
           </div>
 
-          <Transition name="line-fade" mode="out-in">
-            <p :key="`${turnKey}-${npcLine}`" class="chat__line">{{ npcLine }}</p>
-          </Transition>
+          <div class="chat__line-slot">
+            <Transition name="line-fade">
+              <p :key="`${turnKey}-${npcLine}`" class="chat__line">{{ npcLine }}</p>
+            </Transition>
+          </div>
 
           <Transition name="hint-slide">
             <p v-if="hint" class="chat__hint" :class="`chat__hint--${hintKind ?? 'retry'}`">
@@ -483,12 +493,17 @@ onBeforeUnmount(() => {
             </li>
           </ul>
 
-          <div v-if="correctIndex !== null && turn.turnRole !== 'CLOSING'" class="chat__next-bar">
+          <div
+            v-if="!isClosing"
+            class="chat__next-bar"
+            :class="{ 'chat__next-bar--visible': correctIndex !== null }"
+            :aria-hidden="correctIndex === null || undefined"
+          >
             <div class="chat__next-track">
               <div
                 class="chat__next-fill"
                 :class="{ 'chat__next-fill--run': transitionBarActive }"
-                :style="{ transitionDuration: `${transitionDelayMs}ms` }"
+                :style="{ transitionDuration: transitionBarActive ? `${transitionDelayMs}ms` : '0ms' }"
               />
             </div>
             <span class="chat__next-label">잠시 뒤 다음 이야기로 넘어가요</span>
@@ -528,7 +543,7 @@ $ink: #33291d;
 
   @include landscape-compact {
     padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-      max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
 }
 
@@ -542,7 +557,18 @@ $ink: #33291d;
   min-height: 48px;
 
   @include landscape-compact {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
     min-height: 36px;
+    justify-content: flex-start;
+    gap: 8px;
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
   }
 }
 
@@ -585,8 +611,8 @@ $ink: #33291d;
   box-shadow: 0 4px 14px rgb(18 48 28 / 10%);
 
   @include landscape-compact {
-    padding: 5px 16px;
-    font-size: 14px;
+    padding: 5px 14px;
+    font-size: 13.5px;
   }
 }
 
@@ -601,6 +627,7 @@ $ink: #33291d;
   box-shadow: 0 4px 14px rgb(18 48 28 / 10%);
 
   @include landscape-compact {
+    margin-left: auto;
     gap: 5px;
     padding: 8px 11px;
   }
@@ -625,6 +652,10 @@ $ink: #33291d;
 
 .chat__spacer {
   width: 48px;
+
+  @include landscape-compact {
+    margin-left: auto;
+  }
 }
 
 .chat__main {
@@ -657,17 +688,30 @@ $ink: #33291d;
   box-shadow: 0 14px 38px rgb(28 42 24 / 18%);
 
   @include landscape-compact {
-    margin-top: -12px;
-    width: min(640px, 100%);
-    padding: 12px 18px 8px;
-    border-radius: 20px;
+    margin-top: -16px;
+    width: min(760px, 100%);
+    padding: 16px 16px 10px;
+    border-radius: 18px;
+  }
+}
+
+.chat__badges {
+  position: absolute;
+  top: clamp(-24px, -2.2dvh, -18px);
+  left: clamp(22px, 2.4vw, 34px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+
+  @include landscape-compact {
+    top: -16px;
+    left: 16px;
+    gap: 6px;
   }
 }
 
 .chat__name {
-  position: absolute;
-  top: clamp(-24px, -2.2dvh, -18px);
-  left: clamp(22px, 2.4vw, 34px);
   padding: clamp(6px, 0.72dvh, 9px) clamp(20px, 2vw, 28px);
   border-radius: 16px 16px 16px 4px;
   background: #ffd75e;
@@ -679,10 +723,9 @@ $ink: #33291d;
   box-shadow: 0 4px 12px rgb(90 62 10 / 18%);
 
   @include landscape-compact {
-    top: -15px;
-    left: 18px;
-    padding: 4px 14px;
-    font-size: 13px;
+    padding: 3px 13px;
+    font-size: 12.5px;
+    line-height: 1.3;
   }
 }
 
@@ -690,7 +733,6 @@ $ink: #33291d;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-bottom: clamp(6px, 0.8dvh, 10px);
   padding: clamp(4px, 0.5dvh, 7px) clamp(12px, 1.1vw, 16px);
   border-radius: 999px;
   background: #fff3c4;
@@ -698,6 +740,32 @@ $ink: #33291d;
   font-size: clamp(12px, min(1.05vw, 1.5dvh), 15px);
   font-weight: 800;
   color: #8a5a00;
+  box-shadow: 0 3px 10px rgb(138 90 0 / 14%);
+
+  @include landscape-compact {
+    padding: 3px 10px;
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+}
+
+.chat__line-slot {
+  display: grid;
+  align-items: center;
+  font-size: clamp(18px, min(1.95vw, 2.6dvh), 26px);
+  line-height: 1.46;
+  min-height: calc(1.46em * 2);
+
+  @include landscape-compact {
+    font-size: 14.5px;
+    line-height: 1.35;
+    min-height: calc(1.35em * 2);
+  }
+}
+
+.chat__line-slot > .chat__line {
+  grid-area: 1 / 1;
+  width: 100%;
 }
 
 .chat__line {
@@ -709,8 +777,8 @@ $ink: #33291d;
   letter-spacing: -0.015em;
 
   @include landscape-compact {
-    font-size: 15.5px;
-    line-height: 1.38;
+    font-size: 14.5px;
+    line-height: 1.35;
   }
 }
 
@@ -745,9 +813,11 @@ $ink: #33291d;
   }
 
   @include landscape-compact {
-    margin-top: 4px;
-    padding: 5px 10px;
-    font-size: 12px;
+    margin-top: 5px;
+    padding: 4px 10px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    line-height: 1.32;
   }
 }
 
@@ -757,8 +827,9 @@ $ink: #33291d;
   margin-top: clamp(12px, 1.65dvh, 22px);
 
   @include landscape-compact {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     margin-top: 8px;
-    gap: 6px;
+    gap: 8px;
   }
 }
 
@@ -792,10 +863,18 @@ $ink: #33291d;
   @include focus-ring;
 
   @include landscape-compact {
-    min-height: 32px;
-    padding: 4px 12px;
-    border-radius: 16px;
-    font-size: 13px;
+    min-height: 42px;
+    padding: 5px 10px 5px 12px;
+    gap: 6px;
+    border-radius: 13px;
+    font-size: 12.5px;
+    line-height: 1.28;
+    word-break: keep-all;
+
+    svg {
+      width: 15px;
+      height: 15px;
+    }
   }
 
   svg {
@@ -855,10 +934,29 @@ $ink: #33291d;
 }
 
 .chat__next-bar {
-  margin-top: 14px;
+  margin-top: 10px;
+  height: 18px;
   display: flex;
   align-items: center;
   gap: 10px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+
+  &--visible {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  @include landscape-compact {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 3px;
+    height: 4px;
+    margin-top: 0;
+  }
 }
 
 .chat__next-track {
@@ -867,6 +965,10 @@ $ink: #33291d;
   border-radius: 999px;
   background: rgb(48 124 85 / 16%);
   overflow: hidden;
+
+  @include landscape-compact {
+    height: 4px;
+  }
 }
 
 .chat__next-fill {
@@ -887,6 +989,14 @@ $ink: #33291d;
   font-weight: 700;
   color: $color-accent-strong;
   white-space: nowrap;
+
+  @include landscape-compact {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .chat__closing {
@@ -896,7 +1006,8 @@ $ink: #33291d;
 
   @include landscape-compact {
     grid-template-columns: 1fr 1fr;
-    margin-top: 10px;
+    gap: 8px;
+    margin-top: 8px;
   }
 }
 
@@ -909,7 +1020,8 @@ $ink: #33291d;
 
   @include landscape-compact {
     height: 42px;
-    font-size: 14px;
+    border-radius: 13px;
+    font-size: 13.5px;
   }
 
   &--primary {
@@ -967,21 +1079,31 @@ $ink: #33291d;
   @include focus-ring;
 }
 
-.line-fade-enter-active,
+.line-fade-enter-active {
+  transition: opacity 0.2s ease 0.04s;
+}
+
 .line-fade-leave-active {
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
+  transition: opacity 0.14s ease;
+  pointer-events: none;
 }
 
-.line-fade-enter-from {
-  opacity: 0;
-  transform: translateY(5px);
-}
-
+.line-fade-enter-from,
 .line-fade-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+}
+
+.chip-fade-enter-active,
+.chip-fade-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.chip-fade-enter-from,
+.chip-fade-leave-to {
+  opacity: 0;
+  transform: translateY(3px);
 }
 
 .hint-slide-enter-active,
@@ -1058,7 +1180,12 @@ $ink: #33291d;
     animation: none;
   }
 
-  .chat__next-fill {
+  .chat__next-bar,
+  .chat__next-fill,
+  .line-fade-enter-active,
+  .line-fade-leave-active,
+  .chip-fade-enter-active,
+  .chip-fade-leave-active {
     transition: none;
   }
 }

@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
 @use '@/assets/styles/mixins' as *;
 
 .npc-rig {
-  --rig-w: clamp(210px, min(30vw, 34dvh), 440px);
+  --rig-w: clamp(210px, min(36vw, 35dvh), 440px);
 
   position: relative;
   margin: 0;
@@ -438,17 +438,17 @@ onBeforeUnmount(() => {
 
   // 세로가 아주 짧은 노트북 화면에서도 머리/모자/생각구름이 상단 바를 가리지 않도록 비율 조정
   @media (max-height: 760px) {
-    --rig-w: clamp(180px, 31dvh, 248px);
+    --rig-w: clamp(190px, 33dvh, 270px);
   }
 
   // 모바일 세로 화면에서는 화면 비율에 맞게 상반신을 시원하게 보여 준다
   @media (max-width: #{$bp-tablet - 1px}) {
-    --rig-w: clamp(190px, min(68vw, 33dvh), 320px);
+    --rig-w: clamp(210px, min(72vw, 36dvh), 340px);
   }
 
-  // 모바일 가로 화면은 세로가 짧으므로 상단 배지와 모자가 겹치지 않게 축소한다
+  // 모바일 가로 화면은 상단 배지를 왼쪽으로 옮기고 선택지를 1행으로 줄여 캐릭터를 크게 보여 준다
   @include landscape-compact {
-    --rig-w: clamp(86px, 22dvh, 118px);
+    --rig-w: clamp(148px, 47dvh, 210px);
   }
 }
 
