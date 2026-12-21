@@ -121,6 +121,11 @@ onMounted(load)
     width: 82px;
     margin-top: 0;
   }
+
+  @include landscape-compact {
+    width: 44px;
+    margin-top: 0;
+  }
 }
 
 .profiles__heading {
@@ -137,6 +142,11 @@ onMounted(load)
   @include desktop {
     margin-top: 40px;
     font-size: 50px;
+  }
+
+  @include landscape-compact {
+    margin-top: 10px;
+    font-size: 24px;
   }
 }
 
@@ -157,6 +167,11 @@ onMounted(load)
     gap: 32px 102px;
     margin-top: 58px;
   }
+
+  @include landscape-compact {
+    margin-top: 18px;
+    gap: 16px 40px;
+  }
 }
 
 .profiles__item {
@@ -169,6 +184,10 @@ onMounted(load)
 
   @include desktop {
     gap: 34px;
+  }
+
+  @include landscape-compact {
+    gap: 10px;
   }
 }
 
@@ -198,6 +217,11 @@ onMounted(load)
     height: 245px;
   }
 
+  @include landscape-compact {
+    width: 112px;
+    height: 112px;
+  }
+
   &--empty {
     display: block;
     background: rgb(255 255 255 / 40%);
@@ -212,6 +236,10 @@ onMounted(load)
 
   @include desktop {
     font-size: 30px;
+  }
+
+  @include landscape-compact {
+    font-size: 17px;
   }
 }
 

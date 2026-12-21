@@ -3,7 +3,9 @@ import * as T from 'three'
 import jiyuUrl from '@/assets/images/character/npc-jiyu.webp'
 import minsuUrl from '@/assets/images/character/npc-minsu.webp'
 
+import type { TimeOfDay, WeatherType } from '@/types/game'
 import type { Collision } from './Collision'
+import { characterTint } from './Daylight'
 import { CHARACTER_HEIGHT } from './PlayerSprite'
 import { metresPerUnit, unit } from './Terrain'
 import { surface } from './Village'
@@ -99,7 +101,7 @@ export function createNpcs(collision: Collision, onReady: () => void) {
       transparent: npc.modelKey !== null,
       alphaTest: 0.08,
       toneMapped: false,
-      fog: false,
+      fog: true,
     })
     const sprite = new T.Sprite(material)
     sprite.center.set(0.5, 0)
@@ -163,6 +165,13 @@ export function createNpcs(collision: Collision, onReady: () => void) {
       actor.material.opacity = clamped
       actor.material.alphaTest = clamped > 0.9 ? 0.08 : 0.01
       actor.sprite.visible = clamped > 0.01
+    },
+    /** 실시간 날씨·시간대 광원에 맞춰 NPC·주민 스프라이트 밝기·색조를 바꾼다 */
+    setAtmosphere(weather: WeatherType, timeOfDay: TimeOfDay) {
+      const { spriteColor } = characterTint(weather, timeOfDay)
+      for (const actor of actors) {
+        actor.material.color.setHex(spriteColor)
+      }
     },
     /** 주인공(지도 단위 좌표)과 각 NPC 사이 거리 (m) */
     distances(player: T.Vector3) {

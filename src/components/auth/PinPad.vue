@@ -149,6 +149,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   line-height: 1.4;
   text-align: center;
   color: $color-danger;
+
+  @include landscape-compact {
+    min-height: 24px;
+    padding-top: 4px;
+    font-size: 12.5px;
+  }
 }
 
 .pin-pad__keys {
@@ -160,6 +166,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   width: 100%;
   max-width: 332px;
   padding: 14px 16px;
+
+  @include landscape-compact {
+    grid-auto-rows: 48px;
+    max-width: 280px;
+    padding: 8px 12px;
+  }
 }
 
 .pin-pad__key {
@@ -172,6 +184,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   color: $color-text;
   transition: background-color 0.12s;
   @include focus-ring;
+
+  @include landscape-compact {
+    margin: 2px 4px;
+    border-radius: 14px;
+    font-size: 20px;
+  }
 
   &:hover:not(:disabled) {
     background: rgb(255 255 255 / 55%);

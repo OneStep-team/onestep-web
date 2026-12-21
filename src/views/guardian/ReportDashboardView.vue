@@ -348,7 +348,7 @@ onMounted(load)
 @use '@/assets/styles/mixins' as *;
 
 .dash__mobile-bar {
-  @include tablet {
+  @include guardian-rail {
     display: none;
   }
 }
@@ -384,6 +384,10 @@ onMounted(load)
   @include desktop {
     padding: 48px 52px 64px;
   }
+
+  @include landscape-compact {
+    padding: 16px 20px 28px;
+  }
 }
 
 .dash__head {
@@ -393,7 +397,7 @@ onMounted(load)
   justify-content: space-between;
   gap: 12px;
 
-  @include tablet {
+  @include guardian-rail {
     flex-direction: row;
     align-items: flex-end;
   }
@@ -404,6 +408,10 @@ onMounted(load)
   font-weight: 700;
   letter-spacing: -0.02em;
   color: #113322;
+
+  @include landscape-compact {
+    font-size: 21px;
+  }
 }
 
 .dash__subtitle {
@@ -451,6 +459,11 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 20px;
+
+  @include landscape-compact {
+    margin-top: 14px;
+    gap: 14px;
+  }
 }
 
 .dash-card {
@@ -463,7 +476,7 @@ onMounted(load)
   display: grid;
   grid-template-columns: 1fr;
 
-  @include tablet {
+  @include guardian-rail {
     grid-template-columns: repeat(3, 1fr);
   }
 }
@@ -474,10 +487,14 @@ onMounted(load)
   flex-direction: column;
   gap: 4px;
 
+  @include landscape-compact {
+    padding: 12px 14px;
+  }
+
   & + & {
     border-top: 1px solid #e0ece3;
 
-    @include tablet {
+    @include guardian-rail {
       border-top: none;
       border-left: 1px solid #e0ece3;
     }
@@ -495,6 +512,10 @@ onMounted(load)
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #113322;
+
+  @include landscape-compact {
+    font-size: 20px;
+  }
 }
 
 .dash__kpi-sub {
@@ -512,8 +533,12 @@ onMounted(load)
   grid-template-columns: 1fr;
   gap: 20px;
 
-  @include desktop {
+  @media (min-width: 820px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include landscape-compact {
+    gap: 14px;
   }
 }
 
@@ -521,6 +546,10 @@ onMounted(load)
   padding: 24px;
   display: flex;
   flex-direction: column;
+
+  @include landscape-compact {
+    padding: 16px;
+  }
 }
 
 .dash__panel-head {

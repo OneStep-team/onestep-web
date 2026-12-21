@@ -159,6 +159,12 @@ onUnmounted(() => {
   width: 84px;
   height: 84px;
   margin-top: 12px;
+
+  @include landscape-compact {
+    width: 52px;
+    height: 52px;
+    margin-top: 0;
+  }
 }
 
 .pin-overlay__heading {
@@ -167,6 +173,11 @@ onUnmounted(() => {
   font-weight: 700;
   line-height: 1.3;
   text-align: center;
+
+  @include landscape-compact {
+    margin-top: 8px;
+    font-size: 18px;
+  }
 }
 
 .pin-overlay__sub {
@@ -174,9 +185,18 @@ onUnmounted(() => {
   font-size: 14px;
   font-weight: 500;
   color: $color-text-sub;
+
+  @include landscape-compact {
+    margin-top: 4px;
+    font-size: 12.5px;
+  }
 }
 
 .pin-overlay__pad {
   margin-top: 24px;
+
+  @include landscape-compact {
+    margin-top: 10px;
+  }
 }
 </style>

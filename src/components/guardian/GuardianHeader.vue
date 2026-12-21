@@ -51,8 +51,13 @@ const emit = defineEmits<{ back: [] }>()
   min-height: 64px;
   padding: 10px 12px 0;
 
-  @include tablet {
+  @include guardian-rail {
     padding: 24px 28px 0;
+  }
+
+  @include landscape-compact {
+    min-height: 46px;
+    padding: 8px 20px 0;
   }
 }
 
@@ -66,7 +71,7 @@ const emit = defineEmits<{ back: [] }>()
   @include focus-ring;
 
   &.is-narrow-only {
-    @include tablet {
+    @include guardian-rail {
       visibility: hidden;
     }
   }
@@ -81,11 +86,15 @@ const emit = defineEmits<{ back: [] }>()
   white-space: nowrap;
 
   // 넓은 화면은 본문이 왼쪽에 붙으므로 제목도 뒤로 가기 옆에 둔다
-  @include tablet {
+  @include guardian-rail {
     position: static;
     transform: none;
     margin: 0 auto 0 8px;
     font-size: 20px;
+  }
+
+  @include landscape-compact {
+    font-size: 17px;
   }
 }
 

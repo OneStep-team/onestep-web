@@ -59,16 +59,39 @@ const router = useRouter()
 
 .session-done {
   width: 100%;
+
+  @include landscape-compact {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    max-width: 660px;
+    border-radius: 24px;
+    overflow: hidden;
+    background: #fffdf8;
+  }
 }
 
 .session-done__portrait :deep(.npc-portrait__frame) {
   border-radius: 28px 28px 0 0;
+
+  @include landscape-compact {
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 24px 0 0 24px;
+  }
 }
 
 .session-done__body {
   padding: 26px 22px 28px;
   border-radius: 0 0 28px 28px;
   background: #fffdf8;
+
+  @include landscape-compact {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 20px 24px;
+    border-radius: 0 24px 24px 0;
+  }
 }
 
 .session-done__title {
@@ -76,6 +99,10 @@ const router = useRouter()
   font-weight: 800;
   line-height: 1.3;
   color: #2e2a24;
+
+  @include landscape-compact {
+    font-size: 22px;
+  }
 }
 
 .session-done__message {
@@ -84,6 +111,10 @@ const router = useRouter()
   font-weight: 500;
   line-height: 1.5;
   color: #6b675f;
+
+  @include landscape-compact {
+    font-size: 14px;
+  }
 }
 
 .session-done__button {
@@ -96,6 +127,12 @@ const router = useRouter()
   font-weight: 700;
   color: #fff;
   @include focus-ring;
+
+  @include landscape-compact {
+    height: 46px;
+    margin-top: 16px;
+    font-size: 15px;
+  }
 
   &:hover {
     background: #1f6340;

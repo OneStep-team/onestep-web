@@ -34,9 +34,9 @@ export function createPlayerSprite(onReady: () => void) {
     map: texture,
     transparent: true,
     alphaTest: 0.08,
-    // 그림 색을 그대로 보여 준다. 마을 조명·톤매핑에 물들지 않게 한다
+    // 톤매핑은 끄고 안개와 환경 색조(setTint)로 날씨·시간대 밝기를 맞춘다
     toneMapped: false,
-    fog: false,
+    fog: true,
   })
   const geometry = new T.PlaneGeometry(HEIGHT * ASPECT, HEIGHT).translate(0, HEIGHT / 2, 0)
   const mesh = new T.Mesh(geometry, material)
@@ -101,6 +101,10 @@ export function createPlayerSprite(onReady: () => void) {
       material.opacity = clamped
       material.alphaTest = clamped > 0.9 ? 0.08 : 0.01
       mesh.visible = clamped > 0.01
+    },
+    /** 날씨·시간대 광원에 맞춰 스프라이트 곱셈 색을 바꾼다 */
+    setTint(hex: number) {
+      material.color.setHex(hex)
     },
     dispose() {
       geometry.dispose()
