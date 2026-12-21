@@ -59,12 +59,26 @@ export interface TopicCreateResponse {
   topicId: number
 }
 
-/** POST /api/topics/summarize 요청: 보호자가 길게 쓴 설명을 AI 가 폼 값으로 요약 */
+/** POST /api/topics/summarize 요청: 선택한 조건·메모(선택)로 AI 초안 및 1턴 미리 보기 생성 */
 export interface TopicSummarizeRequest {
   placeId: number
-  /** 최대 1000자 */
-  rawGuardianPrompt: string
+  /** 최대 1000자 (비어 있어도 생성 가능) */
+  rawGuardianPrompt?: string
   preferredEmotion?: Emotion
+  titleHint?: string
+  preferredSkill?: string
+  preferredDifficulty?: number
+  excludeTitles?: string[]
+}
+
+export interface TopicPreviewChoice {
+  text: string
+  recommended: boolean
+}
+
+export interface TopicFirstTurnPreview {
+  npcLine: string
+  choices: TopicPreviewChoice[]
 }
 
 /** POST /api/topics/summarize 응답. blocked 면 폼을 채우지 않고 안정 메시지를 보여 준다 */
@@ -76,4 +90,6 @@ export interface TopicDraft {
   difficulty: number | null
   blocked: boolean
   stabilizingMessage: string | null
+  firstTurnPreview?: TopicFirstTurnPreview | null
+  coachingTip?: string | null
 }

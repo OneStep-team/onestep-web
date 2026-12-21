@@ -60,6 +60,13 @@ export interface HandsFreeOptions {
   npcSide?: NpcSide
   mirrorX?: boolean
   continuous?: boolean
+  coachingPack?: FeedbackClip[] | null
+  liveVoiceCoaching?: boolean
+  liveCoachingHoldMs?: number
+  liveCoachingCooldownMs?: number
+  liveCoachingMaxPerTurn?: number
+  liveCoachingVolume?: number
+  fallbackToSpeechSynthesis?: boolean
   onFrame?: ((metrics: FrameMetrics) => void) | null
   onVolume?: ((level: number) => void) | null
   onSpeechStarted?: (() => void) | null
@@ -69,8 +76,20 @@ export interface HandsFreeOptions {
 }
 
 export interface FeedbackClip {
-  audioBase64: string
+  kind?: string
+  text?: string
+  audioBase64: string | null
   mimeType?: string
+}
+
+export interface PlayAudioOptions {
+  fallbackToSpeechSynthesis?: boolean
+}
+
+export interface SpeakFeedbackOptions {
+  volume?: number
+  fallbackToSpeechSynthesis?: boolean
+  force?: boolean
 }
 
 export interface PreloadOptions {
@@ -85,7 +104,14 @@ export interface VideoLetterAi {
   /** 통화를 멈춘다. 카메라·마이크는 끄지 않으므로 화면에서 트랙을 멈춰야 한다 */
   stopCall(): Promise<TurnPayload>
   /** NPC 음성 재생 중에는 아이 말로 오인하지 않게 VAD 를 멈춘다. 음량은 0.5 이하로 제한된다 */
-  playFeedbackAudioSequence(clips: FeedbackClip[] | FeedbackClip, volume?: number): Promise<void>
+  playFeedbackAudioSequence(
+    clips: FeedbackClip[] | FeedbackClip,
+    volume?: number,
+    options?: PlayAudioOptions,
+  ): Promise<void>
+  setCoachingPack(clips: FeedbackClip[]): void
+  speakFeedback(textOrCue: string, options?: SpeakFeedbackOptions): Promise<boolean>
+  stopFeedbackAudio(): void
   setNpcSpeaking(speaking: boolean): void
   isRunning(): boolean
   getTurnState(): TurnState

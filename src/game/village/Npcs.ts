@@ -29,6 +29,12 @@ export const NPCS: readonly NpcDefinition[] = [
   { modelKey: 'npc_jiyu', name: '지유', position: [11.4, 2.6], image: jiyuUrl },
 ]
 
+/** 새로고침으로 바로 대화 화면에 들어올 때 쓰는 기본 정면 방향 (NPC → 카메라, XZ) */
+export const DEFAULT_NPC_FRONT_DIR: Record<string, readonly [number, number]> = {
+  npc_minsu: [0.73, 0.68],
+  npc_jiyu: [-0.64, 0.77],
+}
+
 const VILLAGER_IMAGES = import.meta.glob<string>('@/assets/images/character/villagers/*.webp', {
   eager: true,
   import: 'default',
@@ -66,10 +72,10 @@ const VILLAGERS: readonly (readonly [key: string, x: number, z: number])[] = [
 
 /** 그리는 순서: 대화할 수 있는 NPC 가 먼저 온다 (headOf·distances 의 번호는 NPCS 와 같다) */
 const ACTORS = [
-  ...NPCS.map((npc) => ({ position: npc.position, image: npc.image })),
+  ...NPCS.map((npc) => ({ modelKey: npc.modelKey as string | null, position: npc.position, image: npc.image })),
   ...VILLAGERS.flatMap(([key, x, z]) => {
     const image = VILLAGER_IMAGES[`/src/assets/images/character/villagers/${key}.webp`]
-    return image ? [{ position: [x, z] as [number, number], image }] : []
+    return image ? [{ modelKey: null as string | null, position: [x, z] as [number, number], image }] : []
   }),
 ]
 
@@ -90,6 +96,7 @@ export function createNpcs(collision: Collision, onReady: () => void) {
     texture.colorSpace = T.SRGBColorSpace
     const material = new T.SpriteMaterial({
       map: texture,
+      transparent: npc.modelKey !== null,
       alphaTest: 0.08,
       toneMapped: false,
       fog: false,
@@ -104,7 +111,15 @@ export function createNpcs(collision: Collision, onReady: () => void) {
     holder.add(sprite)
     group.add(holder)
     collision.circle(x, z, 0.3 * unit)
-    return { position: npc.position, holder, sprite, texture, material, phase: i * 1.7 }
+    return {
+      modelKey: npc.modelKey,
+      position: npc.position,
+      holder,
+      sprite,
+      texture,
+      material,
+      phase: i * 1.7,
+    }
   })
 
   const head = new T.Vector3()
@@ -128,6 +143,26 @@ export function createNpcs(collision: Collision, onReady: () => void) {
       return target
         .set(x, actor.holder.position.y + CHARACTER_HEIGHT * unit + 0.1 * unit, z)
         .multiplyScalar(metresPerUnit)
+    },
+    /** NPC 발밑 월드 좌표 (m). 1인칭 대화 카메라 기준점으로 쓴다 */
+    positionOf(modelKey: string, target = new T.Vector3()) {
+      const actor = actors.find((item) => item.modelKey === modelKey)
+      if (!actor) {
+        return null
+      }
+      const [x, z] = actor.position
+      return target.set(x, actor.holder.position.y, z).multiplyScalar(metresPerUnit)
+    },
+    /** 대화 진입·종료 시 3D NPC 스프라이트만 부드럽게 숨기거나 되돌린다 */
+    setOpacity(modelKey: string, opacity: number) {
+      const actor = actors.find((item) => item.modelKey === modelKey)
+      if (!actor) {
+        return
+      }
+      const clamped = T.MathUtils.clamp(opacity, 0, 1)
+      actor.material.opacity = clamped
+      actor.material.alphaTest = clamped > 0.9 ? 0.08 : 0.01
+      actor.sprite.visible = clamped > 0.01
     },
     /** 주인공(지도 단위 좌표)과 각 NPC 사이 거리 (m) */
     distances(player: T.Vector3) {

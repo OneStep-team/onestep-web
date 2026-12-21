@@ -4,17 +4,19 @@
  * - 걷기: 3인칭 원근 카메라 (Walk.ts)
  * - 지도: 위에서 내려다보는 직교 카메라 + OrbitControls
  */
+import gsap from 'gsap'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
-import { contactMap, softenColors, villageLight } from './Daylight'
+import type { TimeOfDay, WeatherType } from '@/types/game'
+import { applyAtmosphere, contactMap, softenColors, villageLight } from './Daylight'
 import { createEnvironment } from './Environment'
-import { disposeMesh, loadModels, names, type Model } from './Models'
+import { disposeMesh, loadModels, names, setLanternIntensity, type Model } from './Models'
 import { createClouds } from './Clouds'
 import { createIsland } from './Island'
-import { createNpcs, NPCS, TALK_DISTANCE } from './Npcs'
+import { createNpcs, DEFAULT_NPC_FRONT_DIR, NPCS, TALK_DISTANCE } from './Npcs'
 import { finishTerrain } from './Surfaces'
-import { createTerrain, MAP_METRES, metresPerUnit } from './Terrain'
+import { createTerrain, MAP_METRES, metresPerUnit, unit } from './Terrain'
 import { createVillage } from './Village'
 import { createVisibility } from './Visibility'
 import { createWalk } from './Walk'
@@ -56,7 +58,21 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   const island = createIsland(() => render())
   terrain.add(island.island)
   const sky = createClouds()
-  const { sun, haze } = villageLight(scene, renderer)
+  const lights = villageLight(scene, renderer)
+  const { sun, haze } = lights
+  // 노을·밤에 광장·빵집·놀이터를 따뜻하게 밝히는 보조 등불 (그림자 없음)
+  const warmLights = [
+    new THREE.PointLight(0xffbe63, 0, 24, 1.4),
+    new THREE.PointLight(0xffbe63, 0, 24, 1.4),
+    new THREE.PointLight(0xffbe63, 0, 24, 1.4),
+  ]
+  warmLights[0]!.position.set(0, 3.0 * metresPerUnit, 0)
+  warmLights[1]!.position.set(13.2 * metresPerUnit, 2.8 * metresPerUnit, 1.4 * metresPerUnit)
+  warmLights[2]!.position.set(-12.5 * metresPerUnit, 2.8 * metresPerUnit, -0.5 * metresPerUnit)
+  scene.add(...warmLights)
+
+  let currentWeather: WeatherType = 'SUNNY'
+  let currentTimeOfDay: TimeOfDay = 'DAY'
   const { village, collision, slots, fallback, surfaces } = createVillage()
   const disposeSurfaces = finishTerrain(ground, surfaces)
   const contacts = contactMap(slots, ground, surfaces)
@@ -70,6 +86,25 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
   const controls = new OrbitControls(camera, canvas)
   let walking = true
+  let mode: 'walk' | 'map' | 'dialogue' = 'walk'
+  let motionEnabled = true
+  let activeDialogueNpc: string | null = null
+  let cameraTween: gsap.core.Timeline | null = null
+  let dialogueMotionReady = false
+  let savedWalkState: {
+    position: THREE.Vector3
+    target: THREE.Vector3
+    fov: number
+  } | null = null
+  const dialogueEye = new THREE.Vector3()
+  const dialogueLook = new THREE.Vector3()
+  const driftPos = new THREE.Vector3()
+  const driftRight = new THREE.Vector3()
+  const forwardTmp = new THREE.Vector3()
+  const upAxis = new THREE.Vector3(0, 1, 0)
+  const npcWorldTmp = new THREE.Vector3()
+  const playerWorldTmp = new THREE.Vector3()
+
   controls.enabled = false
   controls.maxPolarAngle = Math.PI * 0.46
   controls.minZoom = 0.6
@@ -117,7 +152,7 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   }
 
   function paint(view: THREE.Camera) {
-    sight.value = walking ? walk.sightDistance.value : 0
+    sight.value = mode === 'walk' ? walk.sightDistance.value : 0
     // 그림자 지도를 다시 그리는 프레임은 모든 모델이 보여야 한다
     if (visibility && !renderer.shadowMap.needsUpdate) {
       visibility.draw(view, () => renderer.render(scene, view))
@@ -125,13 +160,16 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
       visibility?.restore()
       renderer.render(scene, view)
     }
-    reportNpcs(view)
+    if (mode !== 'dialogue') {
+      reportNpcs(view)
+    }
   }
 
   function render() {
     lastDraw = performance.now()
-    scene.fog = walking ? haze : null
-    paint(walking ? walk.camera : camera)
+    const useFog = mode === 'walk' || mode === 'dialogue'
+    scene.fog = useFog ? haze : null
+    paint(useFog ? walk.camera : camera)
   }
 
   // 화면을 돌리거나 크기를 바꿔도 사용자가 조절한 상대 확대 비율을 유지한다
@@ -173,10 +211,23 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   }
 
   const environment = createEnvironment(map, surfaces.get('river')!.material, () => {
+    const t = performance.now() / 1000
     // 이동과 카메라 조작은 이미 바로 그리므로 겹치지 않게 한다
-    npcs.animate(performance.now() / 1000)
+    npcs.animate(t)
+    if (mode === 'dialogue' && dialogueMotionReady && motionEnabled) {
+      forwardTmp.subVectors(dialogueLook, dialogueEye).normalize()
+      driftRight.crossVectors(forwardTmp, upAxis).normalize()
+      driftPos
+        .copy(dialogueEye)
+        .addScaledVector(driftRight, Math.cos(t * 0.55) * 0.018)
+      driftPos.y += Math.sin(t * 0.75) * 0.012
+      walk.camera.position.copy(driftPos)
+      walk.camera.lookAt(dialogueLook)
+      paint(walk.camera)
+      return
+    }
     if (performance.now() - lastDraw > 18) {
-      paint(walking ? walk.camera : camera)
+      paint(mode === 'map' ? camera : walk.camera)
     }
   })
   softenColors(terrain)
@@ -195,6 +246,36 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
 
   let disposed = false
   let loaded = new Map<Model, THREE.Object3D>()
+
+  function applySceneAtmosphere(refreshShadow = false) {
+    applyAtmosphere(lights, currentWeather, currentTimeOfDay)
+
+    const cloudyOrRainy = currentWeather === 'CLOUDY' || currentWeather === 'RAINY'
+    if (currentTimeOfDay === 'NIGHT') {
+      sky.setTint(0x526b9c, cloudyOrRainy ? 0.62 : 0.72)
+      setLanternIntensity(loaded.get('streetlamp'), 2.8, 2.25)
+      warmLights.forEach((light) => {
+        light.intensity = 14
+      })
+    } else if (currentTimeOfDay === 'SUNSET') {
+      sky.setTint(cloudyOrRainy ? 0xd8b2a8 : 0xffceb0, 0.95)
+      setLanternIntensity(loaded.get('streetlamp'), 1.9, 1.45)
+      warmLights.forEach((light) => {
+        light.intensity = 5
+      })
+    } else {
+      sky.setTint(cloudyOrRainy ? 0xe3eaf0 : 0xffffff, cloudyOrRainy ? 0.95 : 1.0)
+      setLanternIntensity(loaded.get('streetlamp'), 0.9, 0.75)
+      warmLights.forEach((light) => {
+        light.intensity = 0
+      })
+    }
+
+    if (refreshShadow) {
+      renderer.shadowMap.needsUpdate = true
+    }
+    render()
+  }
 
   // GLB 를 받기 전에는 기본 도형(블록아웃)을 보여 주고, 받으면 바꿔 끼운다
   function showModels() {
@@ -247,17 +328,271 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
       water.activate()
       loaded.forEach((root) => softenColors(root, sight))
       showModels()
+      applySceneAtmosphere(true)
       visibility = createVisibility(loaded.values())
       return { models: [...loaded.keys()], waterComplete: water.complete }
     },
   )
 
+  function enterDialogue(modelKey: string, options?: { instant?: boolean }): Promise<void> {
+    cameraTween?.kill()
+    cameraTween = null
+    dialogueMotionReady = false
+
+    const npcPos = npcs.positionOf(modelKey, npcWorldTmp)
+    if (!npcPos) {
+      return Promise.resolve()
+    }
+
+    if (activeDialogueNpc && activeDialogueNpc !== modelKey) {
+      npcs.setOpacity(activeDialogueNpc, 1)
+    }
+
+    playerWorldTmp.copy(walk.player.position).multiplyScalar(metresPerUnit)
+    let dx = playerWorldTmp.x - npcPos.x
+    let dz = playerWorldTmp.z - npcPos.z
+    const flatDist = Math.hypot(dx, dz)
+
+    const fallback = DEFAULT_NPC_FRONT_DIR[modelKey] ?? [0, 1]
+    const usePreset = !!options?.instant || flatDist > 8 || flatDist < 0.05
+    if (usePreset) {
+      dx = fallback[0]
+      dz = fallback[1]
+      const len = Math.hypot(dx, dz) || 1
+      dx /= len
+      dz /= len
+      const spawnDist = 2.1
+      const pxUnits = (npcPos.x + dx * spawnDist) * unit
+      const pzUnits = (npcPos.z + dz * spawnDist) * unit
+      walk.setPlayerAt(pxUnits, pzUnits, Math.atan2(dx, dz))
+      playerWorldTmp.copy(walk.player.position).multiplyScalar(metresPerUnit)
+    } else {
+      dx /= flatDist
+      dz /= flatDist
+    }
+
+    const startSnap = walk.getCameraSnapshot()
+    if (mode !== 'dialogue' || usePreset) {
+      savedWalkState = {
+        position: startSnap.position,
+        target: startSnap.target,
+        fov: startSnap.fov,
+      }
+    }
+
+    const dist = usePreset ? 1.85 : THREE.MathUtils.clamp(flatDist, 1.55, 2.15)
+    const endPos = new THREE.Vector3(
+      npcPos.x + dx * dist,
+      Math.max(playerWorldTmp.y, npcPos.y) + 1.02,
+      npcPos.z + dz * dist,
+    )
+    const endLook = new THREE.Vector3(npcPos.x, npcPos.y + 0.9, npcPos.z)
+    const endFov = 44
+
+    mode = 'dialogue'
+    activeDialogueNpc = modelKey
+    controls.enabled = false
+    walk.enable(false)
+    walk.setDialogueLocked(true)
+
+    const finishInstant = () => {
+      walk.camera.position.copy(endPos)
+      walk.camera.fov = endFov
+      walk.setViewOffsetBlend(0)
+      walk.camera.lookAt(endLook)
+      walk.setPlayerOpacity(0)
+      npcs.setOpacity(modelKey, 0)
+      dialogueEye.copy(endPos)
+      dialogueLook.copy(endLook)
+      dialogueMotionReady = true
+      render()
+    }
+
+    if (options?.instant || !motionEnabled) {
+      finishInstant()
+      return Promise.resolve()
+    }
+
+    const startPos = walk.camera.position.clone()
+    const startLook = startSnap.target.clone()
+    const startFov = walk.camera.fov
+    const proxy = {
+      px: startPos.x,
+      py: startPos.y,
+      pz: startPos.z,
+      lx: startLook.x,
+      ly: startLook.y,
+      lz: startLook.z,
+      fov: startFov,
+      offsetBlend: 1,
+      playerOp: 1,
+      npcOp: 1,
+    }
+    const lookTmp = new THREE.Vector3()
+
+    return new Promise((resolve) => {
+      const tl = gsap.timeline({
+        onUpdate: () => {
+          walk.camera.position.set(proxy.px, proxy.py, proxy.pz)
+          walk.camera.fov = proxy.fov
+          walk.setViewOffsetBlend(proxy.offsetBlend)
+          lookTmp.set(proxy.lx, proxy.ly, proxy.lz)
+          walk.camera.lookAt(lookTmp)
+          walk.setPlayerOpacity(proxy.playerOp)
+          npcs.setOpacity(modelKey, proxy.npcOp)
+          render()
+        },
+        onComplete: () => {
+          cameraTween = null
+          dialogueEye.copy(endPos)
+          dialogueLook.copy(endLook)
+          dialogueMotionReady = true
+          render()
+          resolve()
+        },
+      })
+      tl.to(proxy, { playerOp: 0, duration: 0.36, ease: 'power1.out' }, 0)
+      tl.to(
+        proxy,
+        {
+          px: endPos.x,
+          py: endPos.y,
+          pz: endPos.z,
+          lx: endLook.x,
+          ly: endLook.y,
+          lz: endLook.z,
+          fov: endFov,
+          offsetBlend: 0,
+          duration: 0.95,
+          ease: 'power2.inOut',
+        },
+        0,
+      )
+      tl.to(proxy, { npcOp: 0, duration: 0.36, ease: 'power1.inOut' }, 0.56)
+      cameraTween = tl
+    })
+  }
+
+  function exitDialogue(options?: { instant?: boolean }): Promise<void> {
+    cameraTween?.kill()
+    cameraTween = null
+    dialogueMotionReady = false
+
+    const npcKey = activeDialogueNpc
+    if (mode !== 'dialogue' && !npcKey) {
+      return Promise.resolve()
+    }
+
+    const restoreSnap = savedWalkState ?? walk.getCameraSnapshot()
+    const targetMode = walking ? 'walk' : 'map'
+
+    const finishInstant = () => {
+      if (npcKey) {
+        npcs.setOpacity(npcKey, 1)
+      }
+      walk.setPlayerOpacity(1)
+      activeDialogueNpc = null
+      mode = targetMode
+      walk.setDialogueLocked(false)
+      controls.enabled = targetMode === 'map'
+      walk.enable(targetMode === 'walk')
+      if (targetMode === 'map') {
+        resetOverview()
+      } else {
+        render()
+      }
+    }
+
+    if (options?.instant || !motionEnabled) {
+      finishInstant()
+      return Promise.resolve()
+    }
+
+    const startPos = walk.camera.position.clone()
+    const startLook = dialogueLook.clone()
+    const startFov = walk.camera.fov
+    const proxy = {
+      px: startPos.x,
+      py: startPos.y,
+      pz: startPos.z,
+      lx: startLook.x,
+      ly: startLook.y,
+      lz: startLook.z,
+      fov: startFov,
+      offsetBlend: 0,
+      playerOp: 0,
+      npcOp: 0,
+    }
+    const lookTmp = new THREE.Vector3()
+
+    return new Promise((resolve) => {
+      const tl = gsap.timeline({
+        onUpdate: () => {
+          walk.camera.position.set(proxy.px, proxy.py, proxy.pz)
+          walk.camera.fov = proxy.fov
+          walk.setViewOffsetBlend(proxy.offsetBlend)
+          lookTmp.set(proxy.lx, proxy.ly, proxy.lz)
+          walk.camera.lookAt(lookTmp)
+          walk.setPlayerOpacity(proxy.playerOp)
+          if (npcKey) {
+            npcs.setOpacity(npcKey, proxy.npcOp)
+          }
+          render()
+        },
+        onComplete: () => {
+          cameraTween = null
+          finishInstant()
+          resolve()
+        },
+      })
+      tl.to(proxy, { npcOp: 1, duration: 0.35, ease: 'power1.out' }, 0)
+      tl.to(
+        proxy,
+        {
+          px: restoreSnap.position.x,
+          py: restoreSnap.position.y,
+          pz: restoreSnap.position.z,
+          lx: restoreSnap.target.x,
+          ly: restoreSnap.target.y,
+          lz: restoreSnap.target.z,
+          fov: restoreSnap.fov,
+          offsetBlend: 1,
+          duration: 0.75,
+          ease: 'power2.inOut',
+        },
+        0,
+      )
+      tl.to(proxy, { playerOp: 1, duration: 0.33, ease: 'power1.out' }, 0.42)
+      cameraTween = tl
+    })
+  }
+
   return {
     ready,
     /** 물결·바람 등 환경 움직임 (동작 줄이기 설정이면 끈다) */
-    setMotion: environment.setEnabled,
+    setMotion(value: boolean) {
+      motionEnabled = value
+      environment.setEnabled(value)
+    },
+    /** 실시간 날씨와 시간대(DAY / SUNSET / NIGHT)를 조명·안개·구름·가로등에 반영한다 */
+    setAtmosphere(weatherType: WeatherType, timeOfDay: TimeOfDay) {
+      const timeChanged = timeOfDay !== currentTimeOfDay
+      currentWeather = weatherType
+      currentTimeOfDay = timeOfDay
+      applySceneAtmosphere(timeChanged)
+    },
+    /** 실시간 날씨(SUNNY / CLOUDY / RAINY / SNOWY)를 조명과 안개에 반영한다 */
+    setWeather(weatherType: WeatherType) {
+      currentWeather = weatherType
+      applySceneAtmosphere(false)
+    },
+    enterDialogue,
+    exitDialogue,
     /** 걷기 시점이면 카메라만, 지도면 전경으로 되돌린다 */
     reset() {
+      if (mode === 'dialogue') {
+        return
+      }
       if (walking) {
         walk.reset()
       } else {
@@ -267,6 +602,10 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
     /** true: 걷기, false: 지도(마을 전경) */
     setWalking(value: boolean) {
       walking = value
+      if (mode === 'dialogue') {
+        return
+      }
+      mode = value ? 'walk' : 'map'
       controls.enabled = !value
       walk.enable(value)
       if (!value) {
@@ -277,6 +616,8 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
     },
     dispose() {
       disposed = true
+      cameraTween?.kill()
+      cameraTween = null
       environment.dispose()
       disposeSurfaces()
       island.dispose()

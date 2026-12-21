@@ -8,7 +8,8 @@ export const ROUTE_NAMES = {
   SESSION_CHAT: 'session-chat', // SCR-SES-001, 002
   SESSION_CALL: 'session-call', // SCR-SES-003
   GUARDIAN_REPORTS: 'guardian-reports', // SCR-GRD-001
-  GUARDIAN_REPORT_DETAIL: 'guardian-report-detail', // 시안 17 대화 기록 (리포트 상세)
+  GUARDIAN_REPORT_DETAIL: 'guardian-report-detail', // 시안 17 대화 기록 (보호자 회기 요약)
+  GUARDIAN_REPORT_EXPERT: 'guardian-report-expert', // 전문가 리포트 (종합 경과 · 회기별 상세 HIL)
   GUARDIAN_ALERTS: 'guardian-alerts', // 위험 알림 목록 (시안 메뉴 '알림')
   GUARDIAN_TOPICS: 'guardian-topics', // SCR-GRD-002
   GUARDIAN_TOPIC_NEW: 'guardian-topic-new', // SCR-GRD-004 (등록)

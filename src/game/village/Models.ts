@@ -136,10 +136,11 @@ export function batch(root: T.Group, name: Model, slots: Slot[]) {
   for (const { source, parts, picket } of groups.values()) {
     const material = source.clone()
     if (source.name === 'streetlamp_FFE49B') {
-      // 낮 장면이라 등불은 은은하게 (동료 피드백 8: 조명 세기)
+      // 낮에는 은은하게, 노을·밤에는 setLanternIntensity() 로 밝게 켠다
       material.emissive.setHex(0xffa31c)
       material.emissiveIntensity = 1.1
       material.side = T.DoubleSide
+      material.userData.isLanternGlass = true
     }
     if (name.startsWith('rock_')) material.flatShading = true
     material.vertexColors = true
@@ -158,6 +159,9 @@ export function batch(root: T.Group, name: Model, slots: Slot[]) {
 // A single camera-facing glow pass for all lamps, depth-tested against the village.
 function lanternGlow(slots: Slot[]) {
   const material = new T.ShaderMaterial({
+    uniforms: {
+      uStrength: { value: 1.0 },
+    },
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
@@ -171,18 +175,47 @@ function lanternGlow(slots: Slot[]) {
         gl_Position=projectionMatrix*center;
       }`,
     fragmentShader: `
+      uniform float uStrength;
       varying vec2 offset;
       void main(){
         float r=dot(offset,offset);
         vec3 light=vec3(1.,.63,.13)*.24*exp(-6.*r)
                   +vec3(1.,.92,.59)*.8*exp(-60.*r);
-        gl_FragColor=vec4(light,1.-smoothstep(.5,1.,r));
+        gl_FragColor=vec4(light*uStrength,(1.-smoothstep(.5,1.,r))*min(1.,uStrength));
       }`,
   })
   const glow = new T.InstancedMesh(new T.PlaneGeometry(), material, slots.length)
+  glow.userData.isLanternGlow = true
   slots.forEach(({ matrix }, i) => glow.setMatrixAt(i, matrix))
   glow.frustumCulled = false
   return glow
+}
+
+/** 시간대에 맞춰 가로등 유리 발광과 빛 번짐 세기를 조절한다 */
+export function setLanternIntensity(
+  root: T.Object3D | undefined,
+  glassIntensity: number,
+  glowStrength: number,
+) {
+  if (!root) {
+    return
+  }
+  root.traverse((object) => {
+    if (!(object instanceof T.Mesh)) {
+      return
+    }
+    if (object.userData.isLanternGlow && object.material instanceof T.ShaderMaterial) {
+      const uniform = object.material.uniforms.uStrength
+      if (uniform) {
+        uniform.value = glowStrength
+      }
+      return
+    }
+    const mat = object.material
+    if (mat instanceof T.MeshStandardMaterial && mat.userData.isLanternGlass) {
+      mat.emissiveIntensity = glassIntensity
+    }
+  })
 }
 
 export async function loadModels(slots: Slot[], onLoaded?: () => void) {

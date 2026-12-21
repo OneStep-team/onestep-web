@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { TimeOfDay, WeatherType } from '@/types/game'
 import type { Model, Slot } from './Models'
 import type { Finish } from './Surfaces'
 import { SIZE, metresPerUnit } from './Terrain'
@@ -13,11 +14,11 @@ export function daylight(scene: T.Scene) {
   const rim = new T.DirectionalLight(0xffeccc, 0.44)
   rim.position.set(20, 14, -35)
   scene.add(sun, sky, rim)
-  return sun
+  return { sun, sky, rim }
 }
 
 export function villageLight(scene: T.Scene, renderer: T.WebGLRenderer) {
-  const sun = daylight(scene)
+  const { sun, sky, rim } = daylight(scene)
   sun.position.multiplyScalar(metresPerUnit)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
@@ -38,7 +39,231 @@ export function villageLight(scene: T.Scene, renderer: T.WebGLRenderer) {
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
-  return { sun, haze: new T.Fog(0xe6eef2, 16 * metresPerUnit, 78 * metresPerUnit) }
+  return { sun, sky, rim, haze: new T.Fog(0xe6eef2, 16 * metresPerUnit, 78 * metresPerUnit) }
+}
+
+export interface VillageLights {
+  sun: T.DirectionalLight
+  sky: T.HemisphereLight
+  rim: T.DirectionalLight
+  haze: T.Fog
+}
+
+interface LightPreset {
+  sunColor: number
+  sunIntensity: number
+  skyColor: number
+  groundColor: number
+  skyIntensity: number
+  rimColor: number
+  rimIntensity: number
+  fogColor: number
+  fogNear: number
+  fogFar: number
+}
+
+const SUN_POSITIONS: Record<TimeOfDay, readonly [number, number, number]> = {
+  DAY: [-27, 42, 20],
+  SUNSET: [-42, 17, 14],
+  NIGHT: [26, 38, -18],
+}
+
+const ATMOSPHERE_PRESETS: Record<TimeOfDay, Record<WeatherType, LightPreset>> = {
+  DAY: {
+    SUNNY: {
+      sunColor: 0xffe0b2,
+      sunIntensity: 2.85,
+      skyColor: 0xeef3ff,
+      groundColor: 0xffd8ae,
+      skyIntensity: 1.74,
+      rimColor: 0xffeccc,
+      rimIntensity: 0.44,
+      fogColor: 0xe6eef2,
+      fogNear: 16,
+      fogFar: 78,
+    },
+    CLOUDY: {
+      sunColor: 0xdbe4ef,
+      sunIntensity: 1.95,
+      skyColor: 0xd0dce8,
+      groundColor: 0xc8c2b8,
+      skyIntensity: 1.65,
+      rimColor: 0xdce4ee,
+      rimIntensity: 0.35,
+      fogColor: 0xd4dde5,
+      fogNear: 14,
+      fogFar: 64,
+    },
+    RAINY: {
+      sunColor: 0xb9cde0,
+      sunIntensity: 1.45,
+      skyColor: 0x9fb3c8,
+      groundColor: 0x8c9ca6,
+      skyIntensity: 1.5,
+      rimColor: 0xb8ccdf,
+      rimIntensity: 0.3,
+      fogColor: 0xb4c4d2,
+      fogNear: 11,
+      fogFar: 52,
+    },
+    SNOWY: {
+      sunColor: 0xf2f7ff,
+      sunIntensity: 2.3,
+      skyColor: 0xe6f0fa,
+      groundColor: 0xdce6f0,
+      skyIntensity: 1.95,
+      rimColor: 0xffffff,
+      rimIntensity: 0.55,
+      fogColor: 0xe4eef7,
+      fogNear: 12,
+      fogFar: 58,
+    },
+  },
+  SUNSET: {
+    SUNNY: {
+      sunColor: 0xffa66b,
+      sunIntensity: 2.6,
+      skyColor: 0xd8a8c8,
+      groundColor: 0xffb480,
+      skyIntensity: 1.55,
+      rimColor: 0xffc78a,
+      rimIntensity: 0.62,
+      fogColor: 0xf2ccb8,
+      fogNear: 15,
+      fogFar: 72,
+    },
+    CLOUDY: {
+      sunColor: 0xd8a898,
+      sunIntensity: 1.75,
+      skyColor: 0xc8a4bc,
+      groundColor: 0xd89f7e,
+      skyIntensity: 1.4,
+      rimColor: 0xffc78a,
+      rimIntensity: 0.62,
+      fogColor: 0xd2bec2,
+      fogNear: 13,
+      fogFar: 62,
+    },
+    RAINY: {
+      sunColor: 0xb69ca8,
+      sunIntensity: 1.35,
+      skyColor: 0xa694ab,
+      groundColor: 0x9b8682,
+      skyIntensity: 1.25,
+      rimColor: 0xffc78a,
+      rimIntensity: 0.62,
+      fogColor: 0xb4aebc,
+      fogNear: 11,
+      fogFar: 52,
+    },
+    SNOWY: {
+      sunColor: 0xffe0c4,
+      sunIntensity: 2.15,
+      skyColor: 0xdec4d8,
+      groundColor: 0xf2cfb8,
+      skyIntensity: 1.65,
+      rimColor: 0xffc78a,
+      rimIntensity: 0.62,
+      fogColor: 0xe8d5d2,
+      fogNear: 12,
+      fogFar: 58,
+    },
+  },
+  NIGHT: {
+    SUNNY: {
+      sunColor: 0x9ec0ff,
+      sunIntensity: 1.25,
+      skyColor: 0x6b89c4,
+      groundColor: 0x3c4b72,
+      skyIntensity: 1.38,
+      rimColor: 0xaecbff,
+      rimIntensity: 0.55,
+      fogColor: 0x2b3e66,
+      fogNear: 13,
+      fogFar: 62,
+    },
+    CLOUDY: {
+      sunColor: 0x879ec0,
+      sunIntensity: 0.92,
+      skyColor: 0x5c75a6,
+      groundColor: 0x384566,
+      skyIntensity: 1.22,
+      rimColor: 0xaecbff,
+      rimIntensity: 0.55,
+      fogColor: 0x283652,
+      fogNear: 13,
+      fogFar: 62,
+    },
+    RAINY: {
+      sunColor: 0x788ea8,
+      sunIntensity: 0.78,
+      skyColor: 0x52698e,
+      groundColor: 0x33405c,
+      skyIntensity: 1.1,
+      rimColor: 0xaecbff,
+      rimIntensity: 0.55,
+      fogColor: 0x243148,
+      fogNear: 13,
+      fogFar: 62,
+    },
+    SNOWY: {
+      sunColor: 0xc6dcff,
+      sunIntensity: 1.45,
+      skyColor: 0x7e9cd2,
+      groundColor: 0x4c5e88,
+      skyIntensity: 1.55,
+      rimColor: 0xaecbff,
+      rimIntensity: 0.55,
+      fogColor: 0x354970,
+      fogNear: 13,
+      fogFar: 62,
+    },
+  },
+}
+
+/** 현재 시각과 Open-Meteo is_day 를 조합해 낮·노을·밤을 고른다 */
+export function resolveTimeOfDay(now = new Date(), isDay?: boolean | null): TimeOfDay {
+  const hour = now.getHours() + now.getMinutes() / 60
+  if (isDay === false) {
+    return hour >= 16.5 && hour < 19.25 ? 'SUNSET' : 'NIGHT'
+  }
+  if (isDay === true) {
+    return hour >= 16.5 && hour < 19.5 ? 'SUNSET' : 'DAY'
+  }
+  if (hour >= 6 && hour < 17) {
+    return 'DAY'
+  }
+  if (hour >= 17 && hour < 19.5) {
+    return 'SUNSET'
+  }
+  return 'NIGHT'
+}
+
+/** 실시간 날씨와 시간대에 맞춰 태양/달 위치·조명·안개 색을 바꾼다 */
+export function applyAtmosphere(
+  lights: VillageLights,
+  weather: WeatherType,
+  timeOfDay: TimeOfDay,
+) {
+  const preset = ATMOSPHERE_PRESETS[timeOfDay][weather]
+  const [sx, sy, sz] = SUN_POSITIONS[timeOfDay]
+  lights.sun.position.set(sx * metresPerUnit, sy * metresPerUnit, sz * metresPerUnit)
+  lights.sun.shadow.camera.updateProjectionMatrix()
+  lights.sun.color.setHex(preset.sunColor)
+  lights.sun.intensity = preset.sunIntensity
+  lights.sky.color.setHex(preset.skyColor)
+  lights.sky.groundColor.setHex(preset.groundColor)
+  lights.sky.intensity = preset.skyIntensity
+  lights.rim.color.setHex(preset.rimColor)
+  lights.rim.intensity = preset.rimIntensity
+  lights.haze.color.setHex(preset.fogColor)
+  lights.haze.near = preset.fogNear * metresPerUnit
+  lights.haze.far = preset.fogFar * metresPerUnit
+}
+
+/** 실시간 날씨에 맞춰 낮 기준 마을 조명과 안개 색·거리를 맞춘다 */
+export function applyWeatherLight(lights: VillageLights, weather: WeatherType) {
+  applyAtmosphere(lights, weather, 'DAY')
 }
 
 // Grade lit surfaces in linear light. Keep the overlay, collision mask and grid untouched.

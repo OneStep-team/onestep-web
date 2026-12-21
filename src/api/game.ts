@@ -72,11 +72,20 @@ export function getCoachingPack(sessionId: number) {
  * 무응답(NO_RESPONSE)이면 audio 없이 보낸다. 원본 영상은 보내지 않는다 (NF1305).
  * 413 PAYLOAD_TOO_LARGE (10MB 초과)
  */
+function audioFilename(mimeType: string): string {
+  const lower = mimeType.toLowerCase()
+  if (lower.includes('mp4') || lower.includes('m4a')) return 'voice.mp4'
+  if (lower.includes('ogg')) return 'voice.ogg'
+  if (lower.includes('wav')) return 'voice.wav'
+  if (lower.includes('mpeg') || lower.includes('mp3')) return 'voice.mp3'
+  return 'voice.webm'
+}
+
 export function submitVideoLetter(sessionId: number, metadata: VideoLetterMetadata, audio?: Blob) {
   const form = new FormData()
   form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }))
   if (audio) {
-    form.append('audio', audio, 'voice.webm')
+    form.append('audio', audio, audioFilename(audio.type))
   }
   return request<VideoLetterResult>({
     method: 'POST',

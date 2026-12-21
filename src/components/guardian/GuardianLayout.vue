@@ -286,4 +286,18 @@ onMounted(() => {
   border-radius: 50%;
   background: $color-danger;
 }
+
+@media print {
+  .guardian {
+    display: block !important;
+    min-height: auto !important;
+    padding-bottom: 0 !important;
+    background: #fff !important;
+  }
+
+  .guardian__side,
+  .guardian__tabs {
+    display: none !important;
+  }
+}
 </style>

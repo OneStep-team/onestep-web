@@ -10,6 +10,3 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
-
-/** 설치된 @mediapipe/tasks-vision 버전 (vite.config.ts 의 define) */
-declare const __MEDIAPIPE_VERSION__: string

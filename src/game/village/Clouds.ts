@@ -74,6 +74,11 @@ export function createClouds() {
   }
   return {
     clouds: group,
+    /** 시간대·날씨에 맞춰 구름 색과 투명도를 조절한다 */
+    setTint(hex: number, opacity: number) {
+      material.color.setHex(hex)
+      material.opacity = opacity
+    },
     dispose() {
       material.dispose()
       texture.dispose()

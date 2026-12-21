@@ -6,6 +6,8 @@ import { verifyGuardianPin } from '@/api/profile'
 import type { LoginRequest } from '@/types/auth'
 import { tokenStorage } from '@/utils/token'
 
+import { useGameStore } from './game'
+import { useGuardianStore } from './guardian'
 import { useProfileStore } from './profile'
 
 /** 체험 모드 버튼을 보여 줄지: 개발 서버, 또는 VITE_USE_MOCK=true 로 빌드했을 때 */
@@ -26,10 +28,20 @@ export const useAuthStore = defineStore('auth', () => {
   const isGuardian = computed(() => guardianToken.value !== null)
   const isDemo = ref(tokenStorage.isDemo())
 
+  function resetSessionStores() {
+    useProfileStore().reset()
+    useGuardianStore().reset()
+    useGameStore().reset()
+  }
+
   async function login(body: LoginRequest) {
     const { accessToken } = await loginApi(body)
+    resetSessionStores()
+    tokenStorage.clearAll()
     tokenStorage.setMemberToken(accessToken)
     memberToken.value = accessToken
+    guardianToken.value = null
+    isDemo.value = false
   }
 
   /** 체험 모드로 로그인한 상태를 만든다. 이후 요청은 서버로 가지 않는다 */
@@ -37,9 +49,11 @@ export const useAuthStore = defineStore('auth', () => {
     if (!DEMO_AVAILABLE) {
       return
     }
+    resetSessionStores()
     tokenStorage.setDemo()
     tokenStorage.setMemberToken('demo-member')
     memberToken.value = 'demo-member'
+    guardianToken.value = null
     isDemo.value = true
   }
 
@@ -60,7 +74,7 @@ export const useAuthStore = defineStore('auth', () => {
     memberToken.value = null
     guardianToken.value = null
     isDemo.value = false
-    useProfileStore().reset()
+    resetSessionStores()
   }
 
   return {
