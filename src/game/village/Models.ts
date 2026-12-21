@@ -164,7 +164,12 @@ function lanternGlow(slots: Slot[]) {
     },
     transparent: true,
     depthWrite: false,
-    blending: T.AdditiveBlending,
+    blending: T.CustomBlending,
+    blendEquation: T.AddEquation,
+    blendSrc: T.OneFactor,
+    blendDst: T.OneFactor,
+    blendSrcAlpha: T.ZeroFactor,
+    blendDstAlpha: T.OneFactor,
     vertexShader: `
       varying vec2 offset;
       void main(){
@@ -172,7 +177,7 @@ function lanternGlow(slots: Slot[]) {
         offset=position.xy*2.;
         center.xy+=offset*.68;
         center.z+=.19;
-        gl_Position=projectionMatrix*center;
+        gl_FragColor=vec4(light*(1.-smoothstep(.5,1.,r)),1.);
       }`,
     fragmentShader: `
       uniform float uStrength;
