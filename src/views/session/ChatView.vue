@@ -531,6 +531,10 @@ $ink: #33291d;
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
+
+  @media (orientation: landscape) and (max-height: 540px) {
+    min-height: 36px;
+  }
 }
 
 .chat__back {
@@ -622,6 +626,12 @@ $ink: #33291d;
   backdrop-filter: blur(18px) saturate(1.15);
   border: 2px solid rgb(255 255 255 / 95%);
   box-shadow: 0 14px 38px rgb(28 42 24 / 18%);
+
+  @media (orientation: landscape) and (max-height: 540px) {
+    margin-top: -12px;
+    padding: 12px 18px 8px;
+    border-radius: 20px;
+  }
 }
 
 .chat__name {
@@ -691,6 +701,12 @@ $ink: #33291d;
     border-color: #c8dfd0;
     color: $color-text;
   }
+
+  @media (orientation: landscape) and (max-height: 540px) {
+    margin-top: 4px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
 }
 
 .chat__choices {
@@ -727,6 +743,12 @@ $ink: #33291d;
     transform 0.14s,
     box-shadow 0.2s;
   @include focus-ring;
+
+  @media (orientation: landscape) and (max-height: 540px) {
+    min-height: 32px;
+    padding: 4px 12px;
+    font-size: 13px;
+  }
 
   svg {
     flex: none;

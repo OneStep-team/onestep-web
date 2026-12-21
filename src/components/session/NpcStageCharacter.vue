@@ -52,6 +52,7 @@ watch(nextFaceSrc, (src) => {
 
 const characterEl = ref<HTMLElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
+const headIdleEl = ref<HTMLElement | null>(null)
 const headEl = ref<HTMLElement | null>(null)
 
 const reducedMotion = () =>
@@ -66,25 +67,26 @@ let actionCtx: gsap.Context | null = null
 function startIdleLoop() {
   idleCtx?.revert()
   idleCtx = null
-  if (reducedMotion() || !bodyEl.value || !headEl.value) {
+  if (reducedMotion() || !bodyEl.value || !headIdleEl.value) {
     return
   }
   const s = rigScale()
   const bakery = isJiyu.value || props.place === 'BAKERY'
+  const breathDur = bakery ? 2.6 : 2.2
   idleCtx = gsap.context(() => {
     gsap.to(bodyEl.value, {
-      scaleY: 1.022,
-      scaleX: 0.992,
-      y: -2 * s,
-      duration: bakery ? 2.6 : 2.15,
+      scaleY: 1.018,
+      scaleX: 0.994,
+      duration: breathDur,
       repeat: -1,
       yoyo: true,
       ease: 'sine.inOut',
     })
-    gsap.to(headEl.value, {
-      y: -3.5 * s,
-      rotation: bakery ? 1.8 : 2.2,
-      duration: bakery ? 3.2 : 2.75,
+    // 몸통 호흡과 주기를 맞춰 턱과 목이 벌어지지 않게 한다
+    gsap.to(headIdleEl.value, {
+      y: -2.2 * s,
+      rotation: bakery ? 1.4 : 1.7,
+      duration: breathDur,
       repeat: -1,
       yoyo: true,
       ease: 'sine.inOut',
@@ -123,7 +125,7 @@ function playMotion(state: NpcMotionState) {
       if (bakery) {
         // 지유(빵집): 빵을 들고 따뜻하게 살랑살랑 인사
         gsap.to(char, {
-          rotation: 2.8,
+          rotation: 2.4,
           duration: 1.15,
           delay: 0.45,
           repeat: -1,
@@ -132,8 +134,8 @@ function playMotion(state: NpcMotionState) {
         })
         if (head) {
           gsap.to(head, {
-            y: -4 * s,
-            rotation: -3.5,
+            y: -1.5 * s,
+            rotation: -3,
             duration: 1.05,
             delay: 0.45,
             repeat: -1,
@@ -151,7 +153,7 @@ function playMotion(state: NpcMotionState) {
           .to(char, { y: 0, scaleY: 1, scaleX: 1, duration: 0.22, ease: 'power1.out' })
         if (head) {
           gsap.to(head, {
-            rotation: 6,
+            rotation: 5,
             duration: 0.65,
             delay: 0.45,
             repeat: -1,
@@ -167,11 +169,11 @@ function playMotion(state: NpcMotionState) {
       const emotion = props.emotion ?? 'NEUTRAL'
       if (emotion === 'SAD') {
         const tl = gsap.timeline()
-        tl.to(char, { y: 4 * s, duration: 0.35, ease: 'power2.out' })
+        tl.to(char, { y: 3 * s, duration: 0.35, ease: 'power2.out' })
         if (head) {
-          tl.to(head, { rotation: -3.8, y: 4 * s, duration: 0.55, ease: 'sine.inOut' }, 0).to(
+          tl.to(head, { rotation: -3.2, y: 1.5 * s, duration: 0.55, ease: 'sine.inOut' }, 0).to(
             head,
-            { rotation: -1.5, y: 0, duration: 0.55, ease: 'sine.inOut' },
+            { rotation: -1.2, y: 0, duration: 0.55, ease: 'sine.inOut' },
           )
         }
       } else if (emotion === 'SURPRISED') {
@@ -200,7 +202,7 @@ function playMotion(state: NpcMotionState) {
     }
 
     if (state === 'correct' || state === 'correct-final' || state === 'done') {
-      const jump = (bakery ? -12 : -18) * s
+      const jump = (bakery ? -12 : -16) * s
       const tl = gsap.timeline()
       tl.to(char, { scaleY: 0.94, scaleX: 1.04, y: 3 * s, duration: 0.11, ease: 'power1.in' })
         .to(char, {
@@ -224,50 +226,46 @@ function playMotion(state: NpcMotionState) {
       if (head) {
         gsap
           .timeline()
-          .to(head, { rotation: -6, duration: 0.18, ease: 'power1.out' })
-          .to(head, { rotation: 7, duration: 0.24, ease: 'sine.inOut' })
-          .to(head, { rotation: -4, duration: 0.22, ease: 'sine.inOut' })
+          .to(head, { rotation: -5, duration: 0.18, ease: 'power1.out' })
+          .to(head, { rotation: 6, duration: 0.24, ease: 'sine.inOut' })
+          .to(head, { rotation: -3, duration: 0.22, ease: 'sine.inOut' })
           .to(head, { rotation: 0, duration: 0.28, ease: 'power2.out' })
       }
       return
     }
 
     if (state === 'retry') {
-      // "음~ 다시 한번 생각해 보자!" 3박자 표현
-      // 1) 고개를 갸웃하며 다가오기 → 2) 잠깐 생각에 잠긴 정지 호흡 → 3) 부드럽게 끄덕이며 대기
+      // "음~ 다시 한번 생각해 보자!" 3박자 표현 (목 중심축 회전만 사용해 머리가 목에서 떨어지지 않게 한다)
       gsap
         .timeline()
-        .to(char, { rotation: -3.2, y: 4 * s, scale: 1.035, duration: 0.42, ease: 'power2.out' })
-        .to(char, { rotation: -2.4, y: 2 * s, scale: 1.03, duration: 0.58, ease: 'sine.inOut' })
-        .to(char, { rotation: 2.2, y: -3 * s, scale: 1.02, duration: 0.38, ease: 'sine.inOut' })
+        .to(char, { rotation: -2.5, y: 3 * s, scale: 1.03, duration: 0.42, ease: 'power2.out' })
+        .to(char, { rotation: -1.8, y: 1.5 * s, scale: 1.03, duration: 0.58, ease: 'sine.inOut' })
+        .to(char, { rotation: 1.8, y: -2 * s, scale: 1.015, duration: 0.38, ease: 'sine.inOut' })
         .to(char, { rotation: 0, y: 0, scale: 1, duration: 0.42, ease: 'power2.out' })
       if (head) {
         const headTl = gsap.timeline()
         headTl
           .to(head, {
-            rotation: -13.5,
-            x: -7 * s,
-            y: 3 * s,
+            rotation: -9.5,
+            y: 1.5 * s,
             duration: 0.44,
-            ease: 'back.out(1.4)',
+            ease: 'back.out(1.3)',
           })
           .to(head, {
-            rotation: -11.5,
-            y: 1 * s,
+            rotation: -8,
+            y: 0.5 * s,
             duration: 0.56,
             ease: 'sine.inOut',
           })
           .to(head, {
-            rotation: 5.5,
-            x: 3 * s,
-            y: -1 * s,
+            rotation: 4.5,
+            y: -0.5 * s,
             duration: 0.36,
             ease: 'sine.inOut',
           })
           .to(head, {
-            y: 5 * s,
+            y: 3.5 * s,
             rotation: 0,
-            x: 0,
             duration: 0.24,
             ease: 'power2.out',
           })
@@ -277,12 +275,12 @@ function playMotion(state: NpcMotionState) {
             ease: 'power2.out',
           })
           .to(head, {
-            rotation: -4.2,
+            rotation: -3.2,
             duration: 0.85,
             ease: 'sine.inOut',
           })
           .to(head, {
-            rotation: 3.6,
+            rotation: 2.8,
             duration: 1.7,
             repeat: -1,
             yoyo: true,
@@ -295,14 +293,14 @@ function playMotion(state: NpcMotionState) {
     if (state === 'unknown') {
       gsap
         .timeline()
-        .to(char, { scale: 1.045, duration: 0.3, ease: 'power2.out' })
+        .to(char, { scale: 1.04, duration: 0.3, ease: 'power2.out' })
         .to(char, { scale: 1.02, duration: 0.55, ease: 'sine.inOut' })
       if (head) {
         gsap
           .timeline()
-          .to(head, { y: 6 * s, rotation: 2.5, duration: 0.22, ease: 'power2.out' })
-          .to(head, { y: -1 * s, rotation: 0, duration: 0.2, ease: 'power2.out' })
-          .to(head, { y: 4 * s, rotation: -1.5, duration: 0.22, ease: 'power2.out' })
+          .to(head, { y: 3.5 * s, rotation: 2, duration: 0.22, ease: 'power2.out' })
+          .to(head, { y: -0.5 * s, rotation: 0, duration: 0.2, ease: 'power2.out' })
+          .to(head, { y: 2.5 * s, rotation: -1.2, duration: 0.22, ease: 'power2.out' })
           .to(head, { y: 0, rotation: 0, duration: 0.24, ease: 'power2.out' })
       }
       return
@@ -365,30 +363,32 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <!-- 머리 레이어 (감정 크로스페이드 + 고개 기울임) -->
+          <!-- 머리 레이어 (호흡 래퍼와 액션 래퍼 분리로 트윈 충돌 방지) -->
           <div
-            ref="headEl"
-            class="npc-rig__head-wrap"
-            :class="{ 'npc-rig__head-wrap--minsu': isMinsu, 'npc-rig__head-wrap--jiyu': isJiyu }"
+            ref="headIdleEl"
+            class="npc-rig__head-idle"
+            :class="{ 'npc-rig__head-idle--minsu': isMinsu, 'npc-rig__head-idle--jiyu': isJiyu }"
           >
-            <img
-              v-if="prevFace"
-              :src="prevFace"
-              class="npc-rig__face npc-rig__face--leaving"
-              :class="{ 'npc-rig__face--minsu': isMinsu, 'npc-rig__face--jiyu': isJiyu }"
-              alt=""
-              aria-hidden="true"
-              draggable="false"
-            />
-            <img
-              v-if="currentFace"
-              :key="currentFace"
-              :src="currentFace"
-              class="npc-rig__face npc-rig__face--active"
-              :class="{ 'npc-rig__face--minsu': isMinsu, 'npc-rig__face--jiyu': isJiyu }"
-              :alt="`${name}의 모습`"
-              draggable="false"
-            />
+            <div ref="headEl" class="npc-rig__head-wrap">
+              <img
+                v-if="prevFace"
+                :src="prevFace"
+                class="npc-rig__face npc-rig__face--leaving"
+                :class="{ 'npc-rig__face--minsu': isMinsu, 'npc-rig__face--jiyu': isJiyu }"
+                alt=""
+                aria-hidden="true"
+                draggable="false"
+              />
+              <img
+                v-if="currentFace"
+                :key="currentFace"
+                :src="currentFace"
+                class="npc-rig__face npc-rig__face--active"
+                :class="{ 'npc-rig__face--minsu': isMinsu, 'npc-rig__face--jiyu': isJiyu }"
+                :alt="`${name}의 모습`"
+                draggable="false"
+              />
+            </div>
           </div>
         </template>
 
@@ -413,7 +413,7 @@ onBeforeUnmount(() => {
 @use '@/assets/styles/mixins' as *;
 
 .npc-rig {
-  --rig-w: clamp(230px, min(33vw, 39.5dvh), 480px);
+  --rig-w: clamp(210px, min(30vw, 34dvh), 440px);
 
   position: relative;
   margin: 0;
@@ -425,12 +425,17 @@ onBeforeUnmount(() => {
 
   // 세로가 아주 짧은 노트북 화면에서도 머리/모자/생각구름이 상단 바를 가리지 않도록 비율 조정
   @media (max-height: 760px) {
-    --rig-w: clamp(204px, 36.5dvh, 278px);
+    --rig-w: clamp(180px, 31dvh, 248px);
   }
 
   // 모바일 세로 화면에서는 화면 비율에 맞게 상반신을 시원하게 보여 준다
   @media (max-width: #{$bp-tablet - 1px}) {
-    --rig-w: clamp(204px, min(72vw, 35dvh), 340px);
+    --rig-w: clamp(190px, min(68vw, 33dvh), 320px);
+  }
+
+  // 모바일 가로 화면은 세로가 짧으므로 상단 배지와 모자가 겹치지 않게 축소한다
+  @media (orientation: landscape) and (max-height: 540px) {
+    --rig-w: clamp(86px, 22dvh, 118px);
   }
 }
 
@@ -440,7 +445,7 @@ onBeforeUnmount(() => {
   width: var(--rig-w);
   height: calc(var(--rig-w) * 1.18);
   // 위·좌·우는 점프/갸웃/파티클이 잘리지 않고, 아래 허리선만 대화창 뒤로 깔끔하게 정리
-  clip-path: inset(-48% -48% 0% -48%);
+  clip-path: inset(-60% -60% 0% -60%);
 
   .npc-rig--jiyu & {
     // 지유는 빵 전체와 앞치마·두 손이 여유 있게 보이도록 조금 더 길게 노출
@@ -464,7 +469,7 @@ onBeforeUnmount(() => {
 .npc-rig__body-wrap {
   position: absolute;
   inset: 0;
-  transform-origin: 50% 82%;
+  transform-origin: 50% 94%;
   will-change: transform;
 }
 
@@ -476,20 +481,32 @@ onBeforeUnmount(() => {
   height: auto;
   max-width: none;
 
-  // 민수: 목선 아래(56.2%) 스웨터·양팔·손만 사용
+  // 민수: 목 전체(55.2%)부터 스웨터·양팔·손까지 유지해 고개가 움직여도 목이 끊기지 않는다
   &--minsu {
-    clip-path: inset(56.2% 0 0 0);
+    clip-path: inset(55.2% 0 0 0);
   }
 
-  // 지유: 양 갈래 머리가 겹치지 않도록 목 아래 어깨·앞치마·빵·손만 사다리꼴로 추출
+  // 지유: 양 갈래 머리와 턱 끝 조각을 제외하고 목(56.8%)·앞치마 끈·흰 소매·빵·손만 유지한다
   &--jiyu {
-    clip-path: polygon(28% 58.5%, 72% 58.5%, 94% 64.5%, 100% 100%, 0% 100%, 6% 64.5%);
+    clip-path: polygon(
+      42% 56.8%,
+      58% 56.8%,
+      66% 58%,
+      73% 59%,
+      76% 60.5%,
+      100% 60.5%,
+      100% 100%,
+      0% 100%,
+      0% 60.5%,
+      29.5% 60.5%,
+      33% 59%,
+      38% 58%
+    );
   }
 }
 
-.npc-rig__head-wrap {
+.npc-rig__head-idle {
   position: absolute;
-  transform-origin: 50% 88%;
   will-change: transform;
 
   &--minsu {
@@ -497,14 +514,24 @@ onBeforeUnmount(() => {
     aspect-ratio: 1;
     left: 0.35%;
     top: calc(var(--rig-w) * -0.02);
+    transform-origin: 50% 87.5%;
   }
 
   &--jiyu {
     width: 99.8%;
     aspect-ratio: 1;
     left: 0.1%;
-    top: calc(var(--rig-w) * -0.008);
+    top: calc(var(--rig-w) * 0.018);
+    transform-origin: 50% 84%;
   }
+}
+
+.npc-rig__head-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: inherit;
+  will-change: transform;
 }
 
 .npc-rig__face {
@@ -515,14 +542,42 @@ onBeforeUnmount(() => {
   max-width: none;
   object-fit: contain;
 
+  // 민수 얼굴: 턱선(87.7%)까지만 남기고 파란 스웨터 깃은 몸통 레이어에만 둔다
   &--minsu {
-    -webkit-mask-image: linear-gradient(180deg, #000 88.2%, transparent 90.6%);
-    mask-image: linear-gradient(180deg, #000 88.2%, transparent 90.6%);
+    clip-path: polygon(
+      0% 0%,
+      100% 0%,
+      100% 84%,
+      70% 84.5%,
+      61% 86.2%,
+      55% 87.3%,
+      50% 87.7%,
+      45% 87.3%,
+      39% 86.2%,
+      30% 84.5%,
+      0% 84%
+    );
   }
 
+  // 지유 얼굴: 양 갈래 머리는 끝(93%)까지 남기고, 턱(84.4%) 아래 흰 소매·앞치마 끈은 완전히 제외한다
   &--jiyu {
-    -webkit-mask-image: linear-gradient(180deg, #000 88.8%, transparent 92.6%);
-    mask-image: linear-gradient(180deg, #000 88.8%, transparent 92.6%);
+    clip-path: polygon(
+      0% 0%,
+      100% 0%,
+      100% 93%,
+      75% 93%,
+      72% 88%,
+      69% 85%,
+      65% 82.8%,
+      57% 84.1%,
+      50% 84.4%,
+      43% 84.1%,
+      35% 82.8%,
+      31.5% 85%,
+      29% 88%,
+      25% 93%,
+      0% 93%
+    );
   }
 
   &--active {
