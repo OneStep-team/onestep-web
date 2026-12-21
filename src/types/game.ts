@@ -6,12 +6,17 @@ import type { Emotion, PlaceCode } from './topic'
 /** GET /api/game/weather */
 export type WeatherType = 'SUNNY' | 'CLOUDY' | 'RAINY' | 'SNOWY'
 
+/** 시간대 (브라우저 시각 + 서버 Open-Meteo isDay 조합) */
+export type TimeOfDay = 'DAY' | 'SUNSET' | 'NIGHT'
+
 export interface Weather {
   weatherType: WeatherType
   temperature: number | null
   regionName: string | null
   /** 동네 미설정·외부 API 실패로 기본값(맑음)을 돌려줬으면 true */
   isDefault: boolean
+  /** Open-Meteo is_day (true: 낮, false: 밤, 미수신: null/undefined) */
+  isDay?: boolean | null
 }
 
 /** GET /api/game/places 응답 항목: 장소와 그곳의 NPC. 주제는 세션을 시작할 때 서버가 고른다 */

@@ -95,6 +95,13 @@ export function createPlayerSprite(onReady: () => void) {
       }
       applyFrame()
     },
+    /** 1인칭 줌인·줌아웃 중 주인공 스프라이트를 부드럽게 숨기거나 되돌린다 */
+    setOpacity(opacity: number) {
+      const clamped = T.MathUtils.clamp(opacity, 0, 1)
+      material.opacity = clamped
+      material.alphaTest = clamped > 0.9 ? 0.08 : 0.01
+      mesh.visible = clamped > 0.01
+    },
     dispose() {
       geometry.dispose()
       material.dispose()

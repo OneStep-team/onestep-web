@@ -12,6 +12,7 @@ import MeadowScreen from '@/components/common/MeadowScreen.vue'
 import { isApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import type { PinLockedResult, PinMismatchResult } from '@/types/api'
+import { pinLockRemainingMs } from '@/utils/pinLock'
 
 const emit = defineEmits<{ close: []; verified: [] }>()
 
@@ -24,8 +25,23 @@ const lockedUntil = ref<Date | null>(null)
 const dialog = ref<HTMLElement | null>(null)
 const pad = useTemplateRef<InstanceType<typeof PinPad>>('pad')
 
-const locked = computed(() => lockedUntil.value !== null && lockedUntil.value > new Date())
+const locked = computed(() => lockedUntil.value !== null)
 const inputDisabled = computed(() => checking.value || locked.value)
+let unlockTimer: number | undefined
+
+function scheduleUnlock(until: Date) {
+  window.clearTimeout(unlockTimer)
+  const remainingMs = pinLockRemainingMs(until)
+  if (remainingMs === 0) {
+    lockedUntil.value = null
+    return
+  }
+  lockedUntil.value = until
+  unlockTimer = window.setTimeout(() => {
+    lockedUntil.value = null
+    message.value = ''
+  }, remainingMs)
+}
 
 // 다시 누르기 시작하면 이전 안내를 지운다
 watch(pin, (value) => {
@@ -54,7 +70,10 @@ async function submit() {
           : error.message
     } else if (isApiError(error) && error.code === 'PIN_LOCKED') {
       const { lockedUntil: until } = (error.result ?? {}) as Partial<PinLockedResult>
-      lockedUntil.value = until ? new Date(until) : null
+      const parsedUntil = until ? new Date(until) : null
+      if (parsedUntil && !Number.isNaN(parsedUntil.getTime())) {
+        scheduleUnlock(parsedUntil)
+      }
       message.value = lockedUntil.value
         ? `PIN을 여러 번 틀려 잠겼어요. ${formatTime(lockedUntil.value)}부터 다시 입력할 수 있어요.`
         : 'PIN을 여러 번 틀려 잠겼어요. 잠시 후 다시 입력해 주세요.'
@@ -82,6 +101,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.clearTimeout(unlockTimer)
   window.removeEventListener('keydown', onKeydown)
 })
 </script>

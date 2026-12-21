@@ -19,6 +19,7 @@ import { ROUTE_NAMES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/auth'
 import { useGuardianStore } from '@/stores/guardian'
 import type { CommLevel } from '@/types/member'
+import { localYesterdayIso } from '@/utils/date'
 
 type Panel = 'member' | 'child' | 'password' | 'pin' | 'withdraw'
 
@@ -53,7 +54,7 @@ const levelOptions = ([1, 2, 3] as const).map((value) => ({
   value,
   label: COMM_LEVEL_LABELS[value],
 }))
-const today = new Date().toISOString().slice(0, 10)
+const yesterday = localYesterdayIso()
 
 async function load() {
   loading.value = true
@@ -141,6 +142,10 @@ function saveChild() {
     error.value = '닉네임, 생년월일, 의사소통 수준을 모두 채워 주세요.'
     return
   }
+  if (child.birthDate > yesterday) {
+    error.value = '생년월일은 오늘보다 앞선 날짜를 입력해 주세요.'
+    return
+  }
   const commLevel = child.commLevel
   const interests = child.interests.trim()
   void run(async () => {
@@ -198,14 +203,12 @@ function confirmWithdraw() {
   void run(async () => {
     await withdraw({ password: leave.password })
     auth.logout()
-    guardian.reset()
     await router.replace({ name: ROUTE_NAMES.START })
   }, '')
 }
 
 async function logout() {
   auth.logout()
-  guardian.reset()
   await router.replace({ name: ROUTE_NAMES.START })
 }
 
@@ -268,7 +271,7 @@ onMounted(load)
         </div>
         <form v-if="open === 'child'" class="mypage__form" novalidate @submit.prevent="saveChild">
           <TextField v-model="child.nickname" label="닉네임" :maxlength="20" />
-          <TextField v-model="child.birthDate" label="생년월일" type="date" :max="today" />
+          <TextField v-model="child.birthDate" label="생년월일" type="date" :max="yesterday" />
           <SelectField v-model="child.commLevel" label="의사소통 수준" :options="levelOptions" />
           <TextField
             v-model="child.interests"

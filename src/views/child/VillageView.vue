@@ -1,47 +1,80 @@
 <!--
-  SCR-VIL-001 한걸음 마을.
-  떠 있는 섬 위 3D 마을 (걷기 / 마을 전경, 조이스틱, 로딩).
-  NPC 에 가까이 가면 "대화하기" → 학습 세션 시작(POST /game/sessions) → 짧은 대화 화면.
-  친구 찾기·지도 표시·설정 UI 는 다음 단계에서 붙인다.
+  SCR-VIL-001 한걸음 마을 걷기 HUD.
+  3D 캔버스·조이스틱·날씨·1인칭 줌인·웰컴 연출은 부모(VillageStageLayout.vue)가 유지한다.
 -->
 <script setup lang="ts">
-import { ChevronLeft, Footprints, Map as MapIcon, MessageCircle, RotateCcw } from 'lucide-vue-next'
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  ChevronLeft,
+  Cloud,
+  CloudRain,
+  Footprints,
+  Map as MapIcon,
+  MessageCircle,
+  Moon,
+  RotateCcw,
+  Snowflake,
+  Sun,
+  Sunset,
+} from 'lucide-vue-next'
+import { computed, inject, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { getGamePlaces, startSession } from '@/api/game'
-import { isApiError } from '@/api/http'
 import GlassButton from '@/components/common/GlassButton.vue'
 import { ROUTE_NAMES } from '@/constants/routes'
-import type { NpcScreenState, VillageWorld } from '@/game/village/World'
-import { useProfileStore } from '@/stores/profile'
-import type { GamePlace } from '@/types/game'
+import type { WeatherType } from '@/types/game'
+
+import { VILLAGE_STAGE_KEY } from './villageStageContext'
+
+const WEATHER_LABELS: Record<WeatherType, string> = {
+  SUNNY: '맑음',
+  CLOUDY: '흐림',
+  RAINY: '비',
+  SNOWY: '눈',
+}
 
 const router = useRouter()
-const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
-const stick = useTemplateRef<HTMLElement>('stick')
-
-const ready = ref(false)
-const failed = ref(false)
-const walking = ref(true)
-const loadedCount = ref(0)
-const assetCount = ref(1)
-const progress = computed(() => Math.round((loadedCount.value / assetCount.value) * 100))
-
-const profileStore = useProfileStore()
-const npcTags = ref<NpcScreenState[]>([])
-/** 서버에서 받기 전 기본 이름 (World 모듈의 NPCS 를 받으면 채운다) */
-const defaultNames = ref<Record<string, string>>({})
-const places = ref<GamePlace[] | null>(null)
-const starting = ref(false)
-const talkError = ref('')
-
-const nearNpc = computed(() => npcTags.value.find((tag) => tag.near) ?? null)
-
-function npcName(modelKey: string) {
-  const place = places.value?.find((item) => item.npc?.modelKey === modelKey)
-  return place?.npc?.name ?? defaultNames.value[modelKey] ?? ''
+const stage = inject(VILLAGE_STAGE_KEY)
+if (!stage) {
+  throw new Error('VillageView 는 VillageStageLayout 안에서만 사용할 수 있어요.')
 }
+
+const nearNpc = computed(() => stage.npcTags.value.find((tag) => tag.near) ?? null)
+const hudHidden = computed(() => stage.startingTalk.value || stage.inDialogue.value)
+const weatherLabel = computed(() => {
+  const current = stage.weather.value
+  if (!current) {
+    return ''
+  }
+  const time = stage.timeOfDay.value
+  let text = current.isDefault ? '맑은 마을' : WEATHER_LABELS[current.weatherType]
+  if (current.weatherType === 'SUNNY') {
+    if (time === 'NIGHT') {
+      text = '맑은 밤'
+    } else if (time === 'SUNSET') {
+      text = '노을'
+    }
+  }
+  return current.temperature !== null ? `${text} ${Math.round(current.temperature)}°` : text
+})
+const weatherIcon = computed(() => {
+  const type = stage.weather.value?.weatherType
+  if (type === 'CLOUDY') {
+    return Cloud
+  }
+  if (type === 'RAINY') {
+    return CloudRain
+  }
+  if (type === 'SNOWY') {
+    return Snowflake
+  }
+  if (stage.timeOfDay.value === 'NIGHT') {
+    return Moon
+  }
+  if (stage.timeOfDay.value === 'SUNSET') {
+    return Sunset
+  }
+  return Sun
+})
 
 /** 이름 뒤에 받침에 맞춰 '와/과' 를 붙인다 */
 function withAnd(name: string) {
@@ -50,81 +83,27 @@ function withAnd(name: string) {
   return name + (hangul && (last - 0xac00) % 28 !== 0 ? '과' : '와')
 }
 
-async function loadPlaces() {
-  try {
-    places.value = await getGamePlaces()
-  } catch (error) {
-    console.error(error)
-  }
-}
-
-async function talk() {
-  const tag = nearNpc.value
-  const childId = profileStore.selectedChildId
-  if (!tag || starting.value) {
-    return
-  }
-  talkError.value = ''
-  if (childId === null) {
-    talkError.value = '아이 프로필을 다시 골라 주세요.'
-    return
-  }
-  if (!places.value) {
-    await loadPlaces()
-  }
-  const place = places.value?.find((item) => item.npc?.modelKey === tag.modelKey)
-  if (!place) {
-    talkError.value = '친구 정보를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.'
-    return
-  }
-  starting.value = true
-  try {
-    const session = await startSession({ childId, placeId: place.placeId })
-    await router.push({
-      name: ROUTE_NAMES.SESSION_CHAT,
-      params: { id: String(session.sessionId) },
-    })
-  } catch (error) {
-    talkError.value =
-      isApiError(error) && error.code === 'NETWORK_ERROR'
-        ? '인터넷 연결을 확인하고 다시 눌러 주세요.'
-        : '대화를 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요.'
-  } finally {
-    starting.value = false
-  }
-}
-
 watch(nearNpc, () => {
-  talkError.value = ''
+  stage.talkError.value = ''
 })
 
-let world: VillageWorld | undefined
-let unmounted = false
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-
-function syncMotion() {
-  world?.setMotion(!reducedMotion.matches)
-}
-
-function toggleView() {
-  walking.value = !walking.value
-  world?.setWalking(walking.value)
-}
-
-function resetView() {
-  world?.reset()
-}
-
 function shortcut(event: KeyboardEvent) {
-  if (!ready.value || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+  if (
+    !stage?.ready.value ||
+    hudHidden.value ||
+    event.repeat ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey
+  ) {
     return
   }
   if (event.code === 'KeyM') {
-    toggleView()
+    stage.toggleView()
   } else if (event.code === 'KeyR') {
-    resetView()
+    stage.resetView()
   } else if (event.code === 'KeyE' && nearNpc.value) {
-    talk()
+    void stage.startTalkWithNearNpc()
   }
 }
 
@@ -132,179 +111,131 @@ function goBack() {
   router.push({ name: ROUTE_NAMES.PROFILES })
 }
 
-onMounted(async () => {
-  if (!canvas.value || !stick.value) {
-    return
-  }
-  try {
-    // three.js 와 마을 코드는 이 화면에 들어올 때만 받는다
-    loadPlaces()
-    const { createWorld, ASSET_COUNT, NPCS } = await import('@/game/village/World')
-    if (unmounted) {
-      return
-    }
-    defaultNames.value = Object.fromEntries(NPCS.map((npc) => [npc.modelKey, npc.name]))
-    assetCount.value = ASSET_COUNT
-    world = createWorld({
-      canvas: canvas.value,
-      stick: stick.value,
-      onAssetLoaded: () => loadedCount.value++,
-      onNpcs: (states) => {
-        npcTags.value = states
-      },
-    })
-    syncMotion()
-    reducedMotion.addEventListener('change', syncMotion)
-    const result = await world.ready
-    if (unmounted) {
-      return
-    }
-    if (result && result.models.length > 0) {
-      ready.value = true
-      window.addEventListener('keydown', shortcut)
-    } else {
-      failed.value = true
-    }
-  } catch (error) {
-    console.error(error)
-    failed.value = true
-  }
+onMounted(() => {
+  window.addEventListener('keydown', shortcut)
 })
 
 onUnmounted(() => {
-  unmounted = true
-  reducedMotion.removeEventListener('change', syncMotion)
   window.removeEventListener('keydown', shortcut)
-  world?.dispose()
-  world = undefined
 })
 </script>
 
 <template>
-  <main class="village">
-    <canvas
-      ref="canvas"
-      class="village__canvas"
-      aria-label="한걸음 마을. 드래그하면 시점이 돌아가요."
-    ></canvas>
-
-    <div v-show="walking && ready" ref="stick" class="village__stick" aria-label="이동 조이스틱">
-      <span class="village__knob"></span>
-    </div>
-
-    <header class="village__bar">
-      <button type="button" class="village__icon-button" aria-label="뒤로 가기" @click="goBack">
-        <ChevronLeft :size="26" aria-hidden="true" />
-      </button>
-      <div v-if="ready" class="village__actions">
+  <div class="village-hud" :class="{ 'village-hud--hidden': hudHidden }" :inert="hudHidden">
+    <header class="village-hud__bar">
+      <div class="village-hud__left">
         <button
           type="button"
-          class="village__icon-button"
+          class="village-hud__icon-button"
+          aria-label="뒤로 가기"
+          @click="goBack"
+        >
+          <ChevronLeft :size="26" aria-hidden="true" />
+        </button>
+
+        <span
+          v-if="stage.weather.value"
+          class="village-hud__weather"
+          :title="
+            stage.weather.value.isDefault
+              ? '날씨를 불러오지 못해 맑은 마을로 보여요'
+              : (stage.weather.value.regionName ?? '')
+          "
+        >
+          <component :is="weatherIcon" :size="18" aria-hidden="true" />
+          {{ weatherLabel }}
+        </span>
+      </div>
+
+      <div v-if="stage.ready.value" class="village-hud__actions">
+        <button
+          type="button"
+          class="village-hud__icon-button"
           aria-label="시점 처음으로"
           aria-keyshortcuts="R"
-          @click="resetView"
+          @click="stage.resetView"
         >
           <RotateCcw :size="20" aria-hidden="true" />
         </button>
         <button
           type="button"
-          class="village__pill"
+          class="village-hud__pill"
           aria-keyshortcuts="M"
-          :aria-pressed="!walking"
-          @click="toggleView"
+          :aria-pressed="!stage.walking.value"
+          @click="stage.toggleView"
         >
-          <MapIcon v-if="walking" :size="20" aria-hidden="true" />
+          <MapIcon v-if="stage.walking.value" :size="20" aria-hidden="true" />
           <Footprints v-else :size="20" aria-hidden="true" />
-          {{ walking ? '지도 보기' : '걷기' }}
+          {{ stage.walking.value ? '지도 보기' : '걷기' }}
         </button>
       </div>
     </header>
 
-    <template v-if="ready">
+    <template v-if="stage.ready.value">
       <span
-        v-for="tag in npcTags"
+        v-for="tag in stage.npcTags.value"
         v-show="tag.visible"
         :key="tag.modelKey"
-        class="village__tag"
-        :class="{ 'village__tag--near': tag.near }"
+        class="village-hud__tag"
+        :class="{ 'village-hud__tag--near': tag.near }"
         :style="{ transform: `translate(${tag.x}px, ${tag.y}px) translate(-50%, -100%)` }"
         aria-hidden="true"
       >
-        {{ npcName(tag.modelKey) }}
+        {{ stage.npcName(tag.modelKey) }}
       </span>
     </template>
 
-    <div v-if="ready && nearNpc" class="village__talk">
-      <GlassButton :loading="starting" aria-keyshortcuts="E" @click="talk">
+    <div v-if="stage.ready.value && nearNpc" class="village-hud__talk">
+      <GlassButton
+        :loading="stage.startingTalk.value"
+        aria-keyshortcuts="E"
+        @click="stage.startTalkWithNearNpc()"
+      >
         <MessageCircle :size="20" aria-hidden="true" />
-        {{ withAnd(npcName(nearNpc.modelKey)) }} 대화하기
+        {{ withAnd(stage.npcName(nearNpc.modelKey)) }} 대화하기
       </GlassButton>
-      <p v-if="talkError" class="village__talk-error" role="alert">{{ talkError }}</p>
+      <p v-if="stage.talkError.value" class="village-hud__talk-error" role="alert">
+        {{ stage.talkError.value }}
+      </p>
     </div>
 
-    <p v-if="ready && walking && !nearNpc" class="village__hint">
+    <p v-if="stage.ready.value && stage.walking.value && !nearNpc" class="village-hud__hint">
       <span><kbd>WASD</kbd>·<kbd>방향키</kbd> 이동</span>
       <span><kbd>Shift</kbd> 달리기</span>
       <span><kbd>E</kbd> 대화</span>
       <span>드래그 회전 · 휠 확대</span>
     </p>
-
-    <div v-if="!ready" class="village__loading">
-      <div class="village__loading-card">
-        <template v-if="failed">
-          <p role="alert">마을을 열지 못했어요. 인터넷 연결과 브라우저 설정을 확인해 주세요.</p>
-        </template>
-        <template v-else>
-          <p role="status">마을을 불러오고 있어요</p>
-          <div
-            class="village__progress"
-            role="progressbar"
-            aria-label="마을 불러오기"
-            :aria-valuenow="progress"
-            aria-valuemin="0"
-            aria-valuemax="100"
-          >
-            <span :style="{ width: `${progress}%` }"></span>
-          </div>
-        </template>
-      </div>
-    </div>
-  </main>
+  </div>
 </template>
 
 <style scoped lang="scss">
 @use '@/assets/styles/variables' as *;
 @use '@/assets/styles/mixins' as *;
 
-// 화면이 가로로 넓고, 마우스를 쓰는 기기
 @mixin pointer-desktop {
   @media (orientation: landscape) and (min-width: $bp-tablet) and (hover: hover) and (pointer: fine) {
     @content;
   }
 }
 
-.village {
-  position: relative;
-  height: 100dvh;
-  overflow: hidden;
-  background: linear-gradient(#8ccbf4, #c4e5fb 52%, #eef7fe);
-  user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: none;
-}
+.village-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
 
-.village__canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  cursor: grab;
+  &--hidden {
+    opacity: 0;
+    pointer-events: none;
 
-  &:active {
-    cursor: grabbing;
+    * {
+      pointer-events: none;
+    }
   }
 }
 
-.village__bar {
+.village-hud__bar {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
@@ -325,21 +256,28 @@ onUnmounted(() => {
   }
 }
 
-.village__actions {
+.village-hud__left,
+.village-hud__actions {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.village__icon-button,
-.village__pill {
+.village-hud__icon-button,
+.village-hud__pill,
+.village-hud__weather {
   @include glass-card;
-  @include focus-ring;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   height: 48px;
   color: $color-text;
   border-radius: 999px;
+}
+
+.village-hud__icon-button,
+.village-hud__pill {
+  @include focus-ring;
   transition: background-color 0.15s;
 
   @media (hover: hover) {
@@ -349,51 +287,26 @@ onUnmounted(() => {
   }
 }
 
-.village__icon-button {
+.village-hud__icon-button {
   width: 48px;
 }
 
-.village__pill {
+.village-hud__pill {
   gap: 8px;
   padding: 0 18px;
   font-size: 15px;
   font-weight: 700;
 }
 
-.village__stick {
-  position: absolute;
-  left: max(6%, env(safe-area-inset-left));
-  bottom: max(7%, calc(16px + env(safe-area-inset-bottom)));
-  width: clamp(110px, 26vmin, 144px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 34%);
-  border: 2px solid rgb(255 255 255 / 85%);
-  box-shadow: 0 4px 0 $glass-shadow;
-  backdrop-filter: blur(10px);
-  touch-action: none;
-  cursor: move;
-
-  > * {
-    pointer-events: none;
-  }
-
-  @include pointer-desktop {
-    display: none;
-  }
+.village-hud__weather {
+  gap: 6px;
+  padding: 0 15px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-.village__knob {
-  position: absolute;
-  inset: 30%;
-  border-radius: 50%;
-  background: $button-gradient;
-  border: 1px solid $button-border;
-  box-shadow: 0 4px 0 $button-shadow;
-  transform: translate(var(--x, 0px), var(--y, 0px));
-}
-
-.village__hint {
+.village-hud__hint {
   display: none;
 
   @include pointer-desktop {
@@ -420,7 +333,7 @@ onUnmounted(() => {
   }
 }
 
-.village__tag {
+.village-hud__tag {
   position: absolute;
   left: 0;
   top: 0;
@@ -443,13 +356,14 @@ onUnmounted(() => {
   }
 }
 
-.village__talk {
+.village-hud__talk {
   position: absolute;
   left: 50%;
   bottom: max(28px, calc(16px + env(safe-area-inset-bottom)));
   width: min(300px, calc(100% - 48px));
   transform: translateX(-50%);
   text-align: center;
+  pointer-events: auto;
 
   :deep(.glass-button__label) {
     display: inline-flex;
@@ -458,7 +372,6 @@ onUnmounted(() => {
     font-size: 17px;
   }
 
-  // 조이스틱과 겹치지 않게 모바일에서는 오른쪽 아래로
   @media (max-width: #{$bp-tablet - 1px}) {
     left: auto;
     right: max(16px, env(safe-area-inset-right));
@@ -467,7 +380,7 @@ onUnmounted(() => {
   }
 }
 
-.village__talk-error {
+.village-hud__talk-error {
   margin-top: 8px;
   padding: 6px 12px;
   border-radius: 12px;
@@ -477,35 +390,9 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.village__loading {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-
-.village__loading-card {
-  @include glass-card;
-  width: min(320px, 100%);
-  padding: 24px;
-  text-align: center;
-  color: $color-text;
-  font-weight: 700;
-}
-
-.village__progress {
-  margin-top: 16px;
-  height: 10px;
-  border-radius: 999px;
-  background: rgb(48 124 85 / 14%);
-  overflow: hidden;
-
-  span {
-    display: block;
-    height: 100%;
-    background: $color-accent;
-    transition: width 0.2s;
+@include reduced-motion {
+  .village-hud {
+    transition: none;
   }
 }
 </style>

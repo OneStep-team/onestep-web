@@ -29,6 +29,7 @@ import { ROUTE_NAMES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/auth'
 import type { SignupRequest } from '@/types/auth'
 import type { CommLevel, Region } from '@/types/member'
+import { localYesterdayIso } from '@/utils/date'
 
 // 서버 SignupRequest 검증과 같은 규칙
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -84,12 +85,7 @@ const consentError = ref('')
 const submitting = ref(false)
 
 /** 생일은 오늘보다 앞이어야 한다 (서버 @Past) */
-const yesterday = (() => {
-  const date = new Date()
-  date.setDate(date.getDate() - 1)
-  const offset = date.getTimezoneOffset() * 60_000
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10)
-})()
+const yesterday = localYesterdayIso()
 
 const locationMessage = computed(() => {
   switch (locationState.value) {

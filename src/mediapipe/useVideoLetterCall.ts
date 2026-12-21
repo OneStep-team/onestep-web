@@ -235,7 +235,7 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     ai = client.useVideoLetterAi()
     try {
       await ai.preloadFaceLandmarker({
-        wasmPath: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${__MEDIAPIPE_VERSION__}/wasm`,
+        wasmPath: `${import.meta.env.BASE_URL}wasm`,
       })
     } catch {
       phase.value = 'unavailable'
@@ -246,10 +246,13 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
       stopTracks()
       return
     }
+    // NF1305: 녹음·업로드에는 오디오 트랙만 넘겨 원본 영상이 서버로 나가지 않게 한다
+    const audioTracks = stream.getAudioTracks()
+    const audioOnlyStream = audioTracks.length > 0 ? new MediaStream(audioTracks) : null
     phase.value = 'calling'
     await ai.startHandsFreeSession({
       videoElement,
-      audioStream: stream,
+      audioStream: audioOnlyStream,
       commLevel: options.commLevel,
       targetEmotion: options.targetEmotion,
       npcSide: options.npcSide ?? 'LEFT',

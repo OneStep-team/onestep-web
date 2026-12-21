@@ -150,7 +150,11 @@ function answer(id: string, body: GameAnswerRequest): GameAnswerResponse {
     current.turn.choices.find((choice) => choice.index === body.choiceIndex)?.text === '잘 모르겠어'
   return {
     result: isUnknown ? 'UNKNOWN' : 'RETRY',
-    npcReaction: isUnknown ? '괜찮아. 내 얼굴을 같이 볼까?' : '음, 다시 한번 생각해 볼래?',
+    npcReaction: highlight
+      ? (current.strongHint ?? '내 표정이랑 이야기를 같이 보고 노란색 보기를 살펴볼까?')
+      : isUnknown
+        ? (current.softHint ?? '괜찮아. 내 표정을 천천히 같이 살펴볼까?')
+        : (current.softHint ?? '음, 다시 한번 생각해 볼래?'),
     highlightCorrectChoice: highlight,
     ...(highlight ? { correctChoiceIndex: current.correctIndex } : {}),
   }
@@ -361,22 +365,88 @@ const routes: Route[] = [
   {
     method: 'POST',
     path: /^\/topics\/summarize$/,
-    handle: () => ({
-      title: '모래성을 함께 쌓아요',
-      npcEmotion: 'HAPPY',
-      situation: '친구와 모래놀이터에서 모래성을 쌓는 상황',
-      targetSkill: '함께 놀기',
-      difficulty: 1,
-      blocked: false,
-      stabilizingMessage: null,
-    }),
+    handle: (_, body) => {
+      const req = (body ?? {}) as import('@/types/topic').TopicSummarizeRequest
+      const text = `${req.rawGuardianPrompt ?? ''} ${req.titleHint ?? ''}`
+      if (['죽', '자해', '때려', '때리', '부수', '없어졌으면', '칼', '폭력'].some((kw) => text.includes(kw))) {
+        return {
+          title: null,
+          npcEmotion: req.preferredEmotion ?? 'NEUTRAL',
+          situation: null,
+          targetSkill: null,
+          difficulty: null,
+          blocked: true,
+          stabilizingMessage: '폭력·자해·위협 표현 대신 일상에서 겪는 감정 상황으로 다시 입력해 주세요.',
+          firstTurnPreview: null,
+          coachingTip: null,
+        }
+      }
+      const place = data.places.find((item) => item.placeId === req.placeId) ?? data.places[0]!
+      const npc = place.npcName
+      const excluded = req.excludeTitles ?? []
+      const candidates = [
+        {
+          title: `${npc}가 아끼는 간식을 떨어뜨렸어요`,
+          situation: `${place.name}에서 ${npc}가 아끼던 간식을 바닥에 떨어뜨려 속상해하는 상황입니다.`,
+          npcLine: '어떡해… 내가 제일 좋아하던 건데 떨어져 버렸어.',
+          choices: [
+            { text: '많이 속상했겠다, 같이 정리할까?', recommended: true },
+            { text: '왜 조심하지 않았어?', recommended: false },
+            { text: '잘 모르겠어', recommended: false },
+          ],
+          tip: '정답을 먼저 말하기보다 친구 기분이 어떨지 물어본 뒤 5초 기다려 주세요.',
+        },
+        {
+          title: `${npc}가 기다리던 물건이 다 팔렸어요`,
+          situation: `${place.name}에서 오래 기다리던 것이 품절되어 ${npc}가 아쉬워하는 상황입니다.`,
+          npcLine: '오늘 꼭 해 보고 싶었는데 다 끝나 버렸대…',
+          choices: [
+            { text: '아쉽겠다, 다른 걸 같이 골라볼까?', recommended: true },
+            { text: '그냥 집에 가면 되지', recommended: false },
+            { text: '잘 모르겠어', recommended: false },
+          ],
+          tip: '아쉬운 마음을 인정한 뒤 대안을 제안하는 짧은 문장을 모델링해 주세요.',
+        },
+      ]
+      const pick = candidates.find((c) => !excluded.includes(c.title)) ?? candidates[0]!
+      return {
+        title: req.titleHint?.trim() && !excluded.includes(req.titleHint.trim()) ? req.titleHint.trim() : pick.title,
+        npcEmotion: req.preferredEmotion ?? 'SAD',
+        situation: req.rawGuardianPrompt?.trim()
+          ? `${place.name}에서 ${npc}와 관련된 상황: ${req.rawGuardianPrompt.trim()}`
+          : pick.situation,
+        targetSkill: req.preferredSkill?.trim() || '위로하기',
+        difficulty: req.preferredDifficulty ?? 2,
+        blocked: false,
+        stabilizingMessage: null,
+        firstTurnPreview: { npcLine: pick.npcLine, choices: pick.choices },
+        coachingTip: pick.tip,
+      }
+    },
   },
   { method: 'GET', path: /^\/reports\/weekly$/, handle: () => data.weekly },
+  {
+    method: 'GET',
+    path: /^\/reports\/overview$/,
+    handle: (_, __, query) => data.reportOverview(query.period === '4W' ? '4W' : '1W'),
+  },
+  {
+    method: 'PUT',
+    path: /^\/reports\/overview\/review$/,
+    handle: (_, body) => data.saveDemoOverallReview(body as import('@/types/report').OverallReviewRequest),
+  },
   { method: 'GET', path: /^\/reports$/, handle: () => data.reports },
   {
     method: 'GET',
     path: /^\/reports\/(\d+)$/,
     handle: ([id]) => data.reportDetail(Number(id)) ?? notFound(),
+  },
+  {
+    method: 'PUT',
+    path: /^\/reports\/(\d+)\/review$/,
+    handle: ([id], body) =>
+      data.saveDemoReportReview(Number(id), body as import('@/types/report').ReportReviewRequest) ??
+      fail(409, 'INVALID_STATUS', '완료된 리포트만 검토·수정할 수 있습니다.'),
   },
   {
     method: 'POST',

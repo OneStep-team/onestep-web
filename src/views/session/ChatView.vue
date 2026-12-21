@@ -1,37 +1,39 @@
 <!--
-  SCR-SES-001 짧은 대화 + SCR-SES-002 마무리 (시안 09~13, 15).
-  감정 읽기 → 상황 이해 → 반응 고르기 → 마무리 4턴. 주제는 서버가 골라 두었다 (전달사항 2, 1번).
-  - 들어오면 GET /game/sessions/{id} 로 현재 턴을 받는다 (마을에서 막 시작했을 때와 새로고침 모두 같은 길)
-  - 정답이면 친구의 칭찬을 transitionDelayMs 동안 보여 주고 다음 턴으로
-  - 다시 생각해 볼 때(RETRY·UNKNOWN)는 친구의 힌트를 보여 주고, 두 번째부터 정답 선택지를 강조한다 (시안 10)
-  - 마무리에서 영상편지를 고르면 인사 음성을 받아 영상편지 화면으로, 마을로 돌아가기는 세션을 끝낸다
-  친구 얼굴은 시작 응답의 topicEmotion(친구의 감정)으로 고른다.
+  SCR-SES-001 짧은 대화 + SCR-SES-002 마무리 (시안 C 하이브리드).
+  - 부모(VillageStageLayout.vue)가 유지하는 실시간 3D 마을 + 날씨 배경 위에 투명하게 얹는다.
+  - 상반신 리깅 캐릭터(NpcStageCharacter)의 허리선만 대화창 뒤로 자연스럽게 물려
+    어깨 잘린 단면 없이 표정·몸짓·빵/손까지 생동감 있게 보여 준다.
+  - 1·2턴: 오답·잘 모르겠음 때는 표정을 유지해 감정 읽기를 방해하지 않고, 정답 순간만 활짝 웃었다가 복귀.
+  - 3턴(공감 반응) 정답 이후에는 4턴 마무리·완료까지 HAPPY 표정을 유지한다.
 -->
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { Check, ChevronLeft, ChevronRight, Lightbulb } from 'lucide-vue-next'
+import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { answerTurn, chooseClosing, getGamePlaces, getSession } from '@/api/game'
 import { isApiError } from '@/api/http'
-import NpcPortrait from '@/components/session/NpcPortrait.vue'
-import SessionDone from '@/components/session/SessionDone.vue'
+import NpcStageCharacter, {
+  type NpcMotionState,
+} from '@/components/session/NpcStageCharacter.vue'
 import { ROUTE_NAMES } from '@/constants/routes'
 import { useGameStore } from '@/stores/game'
 import type { ClosingChoice, GameChoice, GamePlace, GameSession, GameTurn } from '@/types/game'
+import type { Emotion } from '@/types/topic'
 
-/** 마무리 버튼은 서버 문구("종료" 등) 대신 시안 문구로 보여 준다 */
+import { VILLAGE_STAGE_KEY } from '@/views/child/villageStageContext'
+
 const CLOSING_LABELS: Record<ClosingChoice, string> = {
   VIDEO_LETTER: '영상편지 보내기',
   QUIT: '마을로 돌아가기',
 }
 
-/** 시안 위쪽 노란 막대 4칸 */
 const TURN_COUNT = 4
 
 const route = useRoute()
 const router = useRouter()
 const game = useGameStore()
+const stage = inject(VILLAGE_STAGE_KEY, null)
 
 const sessionId = Number(route.params.id)
 
@@ -41,35 +43,91 @@ const turn = shallowRef<GameTurn | null>(null)
 const loadError = ref('')
 const done = ref(false)
 
-/** 친구가 하는 말. 정답·힌트 때는 대사 대신 친구의 반응을 보여 준다 */
+/** 친구가 하는 말. 정답일 때는 칭찬 반응을 대사 자리에 보여 준다 */
 const reaction = ref('')
-/** 다시 생각해 볼 때 아래 작은 안내 (시안 10) */
+/** 다시 생각해 볼 때나 잘 모르겠음일 때의 따뜻한 안내 */
 const hint = ref('')
+const hintKind = ref<'retry' | 'unknown' | 'blocked' | null>(null)
+
 const chosenIndex = ref<number | null>(null)
 const correctIndex = ref<number | null>(null)
+const wrongIndex = ref<number | null>(null)
 const highlightIndex = ref<number | null>(null)
+const nudgedIndex = ref<number | null>(null)
 const busy = ref(false)
 const closingBusy = ref<ClosingChoice | null>(null)
 const actionError = ref('')
+const exiting = ref(false)
+
+/** 정답 축하 중 잠깐 HAPPY 표정을 보여 주고, 3턴 정답 이후엔 끝까지 HAPPY 유지 */
+const tempHappy = ref(false)
+const empathyUnlocked = ref(false)
+const transitionDelayMs = ref(0)
+const transitionBarActive = ref(false)
+
+const motionState = ref<NpcMotionState>('idle')
+const motionNonce = ref(0)
+const turnKey = ref(0)
 
 let shownAt = performance.now()
 let nextTurnTimer: number | undefined
+let idleResetTimer: number | undefined
+let nudgeTimer: number | undefined
+let revealRaf: number | undefined
 
 const npcName = computed(() => place.value?.npc?.name ?? session.value?.npcName ?? '친구')
 const modelKey = computed(() => place.value?.npc?.modelKey ?? null)
-const emotion = computed(() => session.value?.topicEmotion ?? null)
+const placeCode = computed(() => place.value?.code ?? null)
 const placeName = computed(() => place.value?.name ?? '')
+const topicEmotion = computed<Emotion>(() => session.value?.topicEmotion ?? 'NEUTRAL')
 const isClosing = computed(() => turn.value?.turnRole === 'CLOSING')
 const npcLine = computed(() => reaction.value || turn.value?.npcLine || '')
 
-function showTurn(next: GameTurn) {
+const displayEmotion = computed<Emotion>(() => {
+  if (done.value || empathyUnlocked.value || tempHappy.value) {
+    return 'HAPPY'
+  }
+  return topicEmotion.value
+})
+
+function triggerMotion(state: NpcMotionState) {
+  motionState.value = state
+  motionNonce.value += 1
+}
+
+function nudgeChoice(index: number) {
+  window.clearTimeout(nudgeTimer)
+  nudgedIndex.value = index
+  nudgeTimer = window.setTimeout(() => {
+    nudgedIndex.value = null
+  }, 380)
+}
+
+function showTurn(next: GameTurn, isInitial = false) {
+  window.clearTimeout(nextTurnTimer)
+  window.clearTimeout(idleResetTimer)
+  window.clearTimeout(nudgeTimer)
   turn.value = next
+  turnKey.value += 1
   reaction.value = ''
   hint.value = ''
+  hintKind.value = null
   chosenIndex.value = null
   correctIndex.value = null
+  wrongIndex.value = null
   highlightIndex.value = null
+  nudgedIndex.value = null
+  tempHappy.value = false
+  transitionBarActive.value = false
   shownAt = performance.now()
+
+  if (next.turnRole === 'CLOSING') {
+    triggerMotion('closing')
+  } else if (isInitial) {
+    triggerMotion('reveal')
+  } else {
+    triggerMotion('idle')
+  }
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -81,19 +139,55 @@ function errorMessage(error: unknown, fallback: string) {
 
 async function load() {
   loadError.value = ''
+  stage?.setDialogueBlur(true)
+
+  // 마을의 웰컴 연출에서 방금 넘어온 경우: 추가 GET 없이 0ms 로 첫 턴 시작
+  const pending = game.takeStart(sessionId)
+  if (pending) {
+    place.value = pending.place
+    session.value = {
+      sessionId: pending.start.sessionId,
+      childId: 0,
+      placeId: pending.place.placeId,
+      npcName: pending.place.npc?.name ?? '친구',
+      status: 'CHAT',
+      closingChoice: null,
+      topicTitle: pending.start.topicTitle,
+      topicEmotion: pending.start.topicEmotion,
+      commLevel: pending.start.commLevel,
+      turn: pending.start.turn,
+      timings: pending.start.timings,
+      videoLetterAttemptCount: 0,
+      videoLetterRemainingChances: 3,
+      videoLetterFinished: false,
+      isFallback: pending.start.isFallback,
+    }
+    showTurn(pending.start.turn, true)
+    return
+  }
+
+  // 새로고침 / 직접 URL 진입: 서버에서 현재 세션을 불러오고 1인칭 3D 배경을 즉시 맞춤
   try {
     const [current, places] = await Promise.all([getSession(sessionId), getGamePlaces()])
     session.value = current
     place.value = places.find((item) => item.placeId === current.placeId) ?? null
+    const key = place.value?.npc?.modelKey
+    if (key) {
+      await stage?.enterDialogue(key, { instant: true })
+    }
     if (current.status === 'READY' || current.status === 'CALL') {
       await router.replace({ name: ROUTE_NAMES.SESSION_CALL, params: { id: sessionId } })
       return
     }
     if (current.status === 'DONE' || !current.turn) {
       done.value = true
+      triggerMotion('done')
       return
     }
-    showTurn(current.turn)
+    if (current.turn.turnRole === 'CLOSING') {
+      empathyUnlocked.value = true
+    }
+    showTurn(current.turn, true)
   } catch (error) {
     loadError.value = errorMessage(error, '대화를 불러오지 못했어요.')
   }
@@ -107,6 +201,7 @@ async function choose(choice: GameChoice) {
   busy.value = true
   actionError.value = ''
   chosenIndex.value = choice.index
+  nudgedIndex.value = null
   try {
     const result = await answerTurn(sessionId, {
       turnNo: current.turnNo,
@@ -115,23 +210,58 @@ async function choose(choice: GameChoice) {
     })
     if (result.result === 'CORRECT') {
       correctIndex.value = choice.index
+      wrongIndex.value = null
+      highlightIndex.value = null
+      nudgedIndex.value = null
       reaction.value = result.npcReaction ?? ''
       hint.value = ''
+      hintKind.value = null
+      const isEmpathyTurn = current.turnRole === 'REACTION'
+      if (isEmpathyTurn) {
+        empathyUnlocked.value = true
+      } else {
+        tempHappy.value = true
+      }
+      triggerMotion(isEmpathyTurn ? 'correct-final' : 'correct')
+
+      const delayMs =
+        result.transitionDelayMs ?? session.value?.timings.dialogueTransitionDelayMs ?? 4000
+      transitionDelayMs.value = delayMs
+      transitionBarActive.value = false
+      revealRaf = window.requestAnimationFrame(() => {
+        transitionBarActive.value = true
+      })
+
       const next = result.nextTurn
       if (next) {
-        nextTurnTimer = window.setTimeout(
-          () => showTurn(next),
-          result.transitionDelayMs ?? session.value?.timings.dialogueTransitionDelayMs ?? 4000,
-        )
+        nextTurnTimer = window.setTimeout(() => showTurn(next), delayMs)
       }
     } else if (result.result === 'BLOCKED') {
       chosenIndex.value = null
+      hintKind.value = 'blocked'
       hint.value = result.stabilizingMessage ?? '잠깐 쉬었다가 다시 골라 볼까?'
+      triggerMotion('idle')
+    } else if (result.result === 'UNKNOWN') {
+      const showVisualHint = !!result.highlightCorrectChoice
+      wrongIndex.value = showVisualHint ? choice.index : null
+      highlightIndex.value = showVisualHint ? (result.correctChoiceIndex ?? null) : null
+      if (!showVisualHint) {
+        nudgeChoice(choice.index)
+      }
+      hintKind.value = 'unknown'
+      hint.value = result.npcReaction ?? '천천히 내 표정을 같이 살펴보자!'
+      triggerMotion('unknown')
+      shownAt = performance.now()
     } else {
-      hint.value = result.npcReaction ?? '다시 한번 생각해 볼래?'
-      highlightIndex.value = result.highlightCorrectChoice
-        ? (result.correctChoiceIndex ?? null)
-        : null
+      const showVisualHint = !!result.highlightCorrectChoice
+      wrongIndex.value = showVisualHint ? choice.index : null
+      highlightIndex.value = showVisualHint ? (result.correctChoiceIndex ?? null) : null
+      if (!showVisualHint) {
+        nudgeChoice(choice.index)
+      }
+      hintKind.value = 'retry'
+      hint.value = result.npcReaction ?? '천천히 내 표정이랑 이야기를 다시 한번 살펴볼래?'
+      triggerMotion('retry')
       shownAt = performance.now()
     }
   } catch (error) {
@@ -156,6 +286,7 @@ async function close(choice: ClosingChoice) {
       return
     }
     done.value = true
+    triggerMotion('done')
   } catch (error) {
     actionError.value = errorMessage(error, '다음으로 넘어가지 못했어요. 다시 눌러 주세요.')
   } finally {
@@ -163,7 +294,16 @@ async function close(choice: ClosingChoice) {
   }
 }
 
-/** 마무리 턴의 선택지는 서버가 준 closingChoice 로 영상편지·끝내기를 가른다 */
+async function goBackToVillage() {
+  if (exiting.value) {
+    return
+  }
+  exiting.value = true
+  window.clearTimeout(nextTurnTimer)
+  stage?.setDialogueBlur(false)
+  await router.push({ name: ROUTE_NAMES.VILLAGE })
+}
+
 const closingChoices = computed(() =>
   (turn.value?.choices ?? []).filter(
     (choice): choice is GameChoice & { closingChoice: ClosingChoice } => !!choice.closingChoice,
@@ -174,8 +314,17 @@ function choiceState(choice: GameChoice) {
   if (correctIndex.value === choice.index) {
     return 'correct'
   }
+  if (correctIndex.value !== null) {
+    return 'dim'
+  }
   if (highlightIndex.value === choice.index) {
     return 'highlight'
+  }
+  if (wrongIndex.value === choice.index) {
+    return 'muted'
+  }
+  if (nudgedIndex.value === choice.index) {
+    return 'nudge'
   }
   if (chosenIndex.value === choice.index && busy.value) {
     return 'pending'
@@ -184,22 +333,31 @@ function choiceState(choice: GameChoice) {
 }
 
 onMounted(load)
-onBeforeUnmount(() => window.clearTimeout(nextTurnTimer))
+onBeforeUnmount(() => {
+  window.clearTimeout(nextTurnTimer)
+  window.clearTimeout(idleResetTimer)
+  window.clearTimeout(nudgeTimer)
+  if (revealRaf !== undefined) {
+    window.cancelAnimationFrame(revealRaf)
+  }
+})
 </script>
 
 <template>
   <div class="chat">
-    <div class="chat__backdrop" aria-hidden="true" />
     <header class="chat__bar">
       <button
         type="button"
         class="chat__back"
         aria-label="마을로 돌아가기"
-        @click="router.push({ name: ROUTE_NAMES.VILLAGE })"
+        :disabled="exiting"
+        @click="goBackToVillage"
       >
-        <ChevronLeft :size="30" :stroke-width="2.4" aria-hidden="true" />
+        <ChevronLeft :size="26" :stroke-width="2.5" aria-hidden="true" />
       </button>
-      <h1 class="chat__title">{{ placeName }}</h1>
+
+      <h1 v-if="placeName" class="chat__place">{{ placeName }}</h1>
+
       <ol
         v-if="turn && !done"
         class="chat__steps"
@@ -211,31 +369,70 @@ onBeforeUnmount(() => window.clearTimeout(nextTurnTimer))
           :class="{ 'chat__step--on': index <= turn.turnNo }"
         />
       </ol>
+      <span v-else class="chat__spacer" aria-hidden="true" />
     </header>
 
     <main class="chat__main">
-      <p v-if="loadError" class="chat__load-error" role="alert">
-        {{ loadError }}
+      <div v-if="loadError" class="chat__load-card" role="alert">
+        <p>{{ loadError }}</p>
         <button type="button" class="chat__retry" @click="load">다시 시도</button>
-      </p>
+      </div>
 
-      <SessionDone
-        v-else-if="done"
-        :model-key="modelKey"
-        :npc-name="npcName"
-        :place="place?.code ?? null"
-      />
-
-      <section v-else-if="turn" class="chat__stage" aria-live="polite">
-        <NpcPortrait
+      <!-- 완료 화면: 같은 시안 C 무대 위에서 환하게 웃으며 마무리 -->
+      <section v-else-if="done" class="chat__stage" aria-live="polite">
+        <NpcStageCharacter
           :model-key="modelKey"
-          :emotion="emotion"
+          :place="placeCode"
+          emotion="HAPPY"
           :name="npcName"
-          :place="place?.code ?? null"
+          motion-state="done"
+          :motion-nonce="motionNonce"
         />
         <div class="chat__card">
-          <p class="chat__line">{{ npcLine }}</p>
-          <p v-if="hint" class="chat__hint">{{ hint }}</p>
+          <span class="chat__name">{{ npcName }}</span>
+          <h2 class="chat__line">함께해 줘서 고마워!</h2>
+          <p class="chat__done-sub">오늘의 대화를 마쳤어요.</p>
+          <div class="chat__closing">
+            <button
+              type="button"
+              class="chat__closing-button chat__closing-button--primary"
+              :disabled="exiting"
+              @click="goBackToVillage"
+            >
+              마을로 돌아가기
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 대화 화면 -->
+      <section v-else-if="turn" class="chat__stage" aria-live="polite">
+        <NpcStageCharacter
+          :model-key="modelKey"
+          :place="placeCode"
+          :emotion="displayEmotion"
+          :name="npcName"
+          :motion-state="motionState"
+          :motion-nonce="motionNonce"
+        />
+
+        <div class="chat__card">
+          <span class="chat__name">{{ npcName }}</span>
+
+          <div v-if="hint && (hintKind === 'unknown' || highlightIndex !== null)" class="chat__hint-chip">
+            <Lightbulb :size="14" aria-hidden="true" />
+            친구의 힌트
+          </div>
+
+          <Transition name="line-fade" mode="out-in">
+            <p :key="`${turnKey}-${npcLine}`" class="chat__line">{{ npcLine }}</p>
+          </Transition>
+
+          <Transition name="hint-slide">
+            <p v-if="hint" class="chat__hint" :class="`chat__hint--${hintKind ?? 'retry'}`">
+              {{ hint }}
+            </p>
+          </Transition>
 
           <div v-if="isClosing" class="chat__closing">
             <button
@@ -256,8 +453,13 @@ onBeforeUnmount(() => window.clearTimeout(nextTurnTimer))
             </button>
           </div>
 
-          <ul v-else class="chat__choices">
-            <li v-for="choice in turn.choices" :key="choice.index">
+          <ul v-else :key="turnKey" class="chat__choices">
+            <li
+              v-for="(choice, idx) in turn.choices"
+              :key="choice.index"
+              class="chat__choice-item"
+              :style="{ '--stagger': `${idx * 55}ms` }"
+            >
               <button
                 type="button"
                 class="chat__choice"
@@ -265,17 +467,34 @@ onBeforeUnmount(() => window.clearTimeout(nextTurnTimer))
                 :disabled="busy || correctIndex !== null"
                 @click="choose(choice)"
               >
-                {{ choice.text }}
-                <ChevronRight :size="22" aria-hidden="true" />
+                <span>{{ choice.text }}</span>
+                <Check
+                  v-if="correctIndex === choice.index"
+                  :size="22"
+                  :stroke-width="2.6"
+                  aria-hidden="true"
+                />
+                <ChevronRight v-else :size="20" aria-hidden="true" />
               </button>
             </li>
           </ul>
+
+          <div v-if="correctIndex !== null && turn.turnRole !== 'CLOSING'" class="chat__next-bar">
+            <div class="chat__next-track">
+              <div
+                class="chat__next-fill"
+                :class="{ 'chat__next-fill--run': transitionBarActive }"
+                :style="{ transitionDuration: `${transitionDelayMs}ms` }"
+              />
+            </div>
+            <span class="chat__next-label">잠시 뒤 다음 이야기로 넘어가요</span>
+          </div>
 
           <p v-if="actionError" class="chat__error" role="alert">{{ actionError }}</p>
         </div>
       </section>
 
-      <p v-else class="chat__loading" role="status">대화를 준비하고 있어요</p>
+      <div v-else class="chat__load-card" role="status">대화를 준비하고 있어요</div>
     </main>
   </div>
 </template>
@@ -284,142 +503,229 @@ onBeforeUnmount(() => window.clearTimeout(nextTurnTimer))
 @use '@/assets/styles/variables' as *;
 @use '@/assets/styles/mixins' as *;
 
-$cream: #fdf8ee;
+$cream: rgb(253 248 238 / 92%);
 $ink: #33291d;
 
 .chat {
-  position: relative;
-  min-height: 100dvh;
-  overflow: hidden;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-left))
+    max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-right));
   color: $ink;
-}
+  overflow: hidden;
 
-// 시안의 흐린 장소 배경. 장소 사진이 없어 들판 배경을 흐리게 쓴다
-.chat__backdrop {
-  position: fixed;
-  inset: -40px;
-  z-index: -1;
-  background: url('@/assets/images/bg/meadow.jpg') center / cover no-repeat;
-  filter: blur(18px) saturate(1.05) brightness(0.92);
+  @include desktop {
+    padding: max(18px, 2dvh) 32px max(22px, 2.5dvh);
+  }
 }
 
 .chat__bar {
   position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
-  justify-content: center;
-  height: 64px;
-  padding: max(8px, env(safe-area-inset-top)) 16px 0;
-  max-width: 560px;
-  margin: 0 auto;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
 }
 
 .chat__back {
-  position: absolute;
-  left: 8px;
+  flex: none;
   display: grid;
   place-items: center;
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  color: #fff;
-  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 30%));
+  background: rgb(255 255 255 / 82%);
+  border: 1.5px solid #fff;
+  backdrop-filter: blur(12px);
+  color: $color-text;
+  box-shadow: 0 4px 14px rgb(18 48 28 / 12%);
   @include focus-ring;
+  transition: background-color 0.15s;
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background: #fff;
+    }
+  }
 }
 
-.chat__title {
-  font-size: 21px;
+.chat__place {
+  padding: 8px 22px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 82%);
+  border: 1.5px solid #fff;
+  backdrop-filter: blur(12px);
+  font-size: clamp(16px, 1.4vw, 20px);
   font-weight: 800;
-  color: #fff;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+  color: $color-text;
+  box-shadow: 0 4px 14px rgb(18 48 28 / 10%);
 }
 
 .chat__steps {
-  position: absolute;
-  right: 18px;
   display: flex;
   gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 11px 14px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 80%);
+  border: 1.5px solid #fff;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 14px rgb(18 48 28 / 10%);
 
   li {
-    width: 16px;
-    height: 4px;
-    border-radius: 2px;
-    background: rgb(255 255 255 / 80%);
+    width: 18px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgb(12 57 38 / 18%);
+    transition: background-color 0.3s ease;
   }
 
   .chat__step--on {
-    background: #ffd04d;
+    background: #ffb800;
   }
 }
 
-.chat__main {
-  display: flex;
-  justify-content: center;
-  padding: 24px 16px 32px;
+.chat__spacer {
+  width: 48px;
+}
 
-  @include tablet {
-    padding-top: 40px;
-  }
+.chat__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
 }
 
 .chat__stage {
   width: 100%;
-  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .chat__card {
   position: relative;
-  margin-top: -1px;
-  padding: 36px 20px 22px;
-  border-radius: 28px;
+  z-index: 15;
+  margin-top: clamp(-42px, -3.6dvh, -22px);
+  width: min(clamp(560px, 62vw, 1080px), 100%);
+  padding: clamp(22px, 2.7dvh, 34px) clamp(20px, 2.4vw, 36px) clamp(16px, 2dvh, 26px);
+  border-radius: clamp(24px, 2.8dvh, 34px);
   background: $cream;
-  box-shadow: 0 10px 30px rgb(40 30 10 / 16%);
+  backdrop-filter: blur(18px) saturate(1.15);
+  border: 2px solid rgb(255 255 255 / 95%);
+  box-shadow: 0 14px 38px rgb(28 42 24 / 18%);
+}
+
+.chat__name {
+  position: absolute;
+  top: clamp(-24px, -2.2dvh, -18px);
+  left: clamp(22px, 2.4vw, 34px);
+  padding: clamp(6px, 0.72dvh, 9px) clamp(20px, 2vw, 28px);
+  border-radius: 16px 16px 16px 4px;
+  background: #ffd75e;
+  border: 1.5px solid #fff3c4;
+  font-size: clamp(15.5px, min(1.45vw, 1.95dvh), 21px);
+  font-weight: 800;
+  color: #3a2a12;
+  transform: rotate(-2deg);
+  box-shadow: 0 4px 12px rgb(90 62 10 / 18%);
+}
+
+.chat__hint-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: clamp(6px, 0.8dvh, 10px);
+  padding: clamp(4px, 0.5dvh, 7px) clamp(12px, 1.1vw, 16px);
+  border-radius: 999px;
+  background: #fff3c4;
+  border: 1px solid #ffd04d;
+  font-size: clamp(12px, min(1.05vw, 1.5dvh), 15px);
+  font-weight: 800;
+  color: #8a5a00;
 }
 
 .chat__line {
-  font-size: 25px;
+  font-size: clamp(19px, min(2.1vw, 2.8dvh), 30px);
   font-weight: 800;
-  line-height: 1.35;
+  line-height: 1.38;
   white-space: pre-line;
   word-break: keep-all;
+  letter-spacing: -0.015em;
+}
+
+.chat__done-sub {
+  margin-top: 8px;
+  font-size: clamp(15px, min(1.35vw, 1.85dvh), 19px);
+  font-weight: 600;
+  color: #6b625a;
 }
 
 .chat__hint {
-  margin-top: 12px;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.5;
-  color: #6b625a;
+  margin-top: clamp(10px, 1.25dvh, 16px);
+  padding: clamp(10px, 1.15dvh, 15px) clamp(14px, 1.5vw, 20px);
+  border-radius: 16px;
+  background: #fff8df;
+  border: 1.5px solid #ffe08a;
+  font-size: clamp(14.5px, min(1.35vw, 1.85dvh), 20px);
+  font-weight: 700;
+  line-height: 1.45;
+  color: #6b4e16;
+  word-break: keep-all;
+
+  &--unknown {
+    background: #fff6d2;
+    border-color: #ffd04d;
+  }
+
+  &--blocked {
+    background: #eef6f0;
+    border-color: #c8dfd0;
+    color: $color-text;
+  }
 }
 
 .chat__choices {
   display: grid;
-  gap: 10px;
-  margin: 22px 0 0;
-  padding: 0;
-  list-style: none;
+  gap: clamp(8px, 1dvh, 13px);
+  margin-top: clamp(12px, 1.65dvh, 22px);
+}
+
+.chat__choice-item {
+  animation: choice-enter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--stagger, 0ms);
 }
 
 .chat__choice {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
-  min-height: 56px;
-  padding: 10px 18px 10px 22px;
-  border-radius: 28px;
-  border: 2px solid transparent;
+  min-height: clamp(44px, 5.5dvh, 64px);
+  padding: clamp(8px, 1dvh, 14px) clamp(18px, 1.8vw, 26px) clamp(8px, 1dvh, 14px)
+    clamp(20px, 2vw, 28px);
+  border-radius: clamp(20px, 2.4dvh, 28px);
+  border: 2px solid rgb(255 255 255 / 72%);
   background: #f1e9da;
-  font-size: 17px;
+  font-size: clamp(15.5px, min(1.45vw, 2dvh), 21px);
   font-weight: 700;
   text-align: left;
   color: $ink;
   transition:
-    background-color 0.15s,
-    border-color 0.15s;
+    background-color 0.2s,
+    border-color 0.2s,
+    opacity 0.2s,
+    transform 0.14s,
+    box-shadow 0.2s;
   @include focus-ring;
 
   svg {
@@ -429,6 +735,11 @@ $ink: #33291d;
 
   &:hover:not(:disabled) {
     background: #ebe0cb;
+    transform: translateY(-1px);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
   }
 
   &:disabled {
@@ -436,18 +747,36 @@ $ink: #33291d;
   }
 
   &--pending {
-    opacity: 0.7;
+    opacity: 0.72;
   }
 
-  // 두 번째로 다시 생각할 때 정답 강조
+  &--dim {
+    opacity: 0.38;
+  }
+
+  &--nudge {
+    animation: gentle-nudge 0.36s ease;
+  }
+
+  &--muted {
+    background: #eceae5;
+    border-color: transparent;
+    color: #8c857d;
+    opacity: 0.62;
+    animation: gentle-nudge 0.36s ease;
+  }
+
   &--highlight {
     border-color: #ffc93c;
     background: #fff3cc;
+    animation: hint-pulse 1.5s ease-in-out infinite;
   }
 
   &--correct {
     border-color: $color-accent;
     background: #e3f4e5;
+    color: #164e31;
+    animation: choice-pop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 
     svg {
       color: $color-accent;
@@ -455,16 +784,51 @@ $ink: #33291d;
   }
 }
 
+.chat__next-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chat__next-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(48 124 85 / 16%);
+  overflow: hidden;
+}
+
+.chat__next-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: $color-accent;
+  transition-property: width;
+  transition-timing-function: linear;
+
+  &--run {
+    width: 100%;
+  }
+}
+
+.chat__next-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: $color-accent-strong;
+  white-space: nowrap;
+}
+
 .chat__closing {
   display: grid;
-  gap: 12px;
-  margin-top: 24px;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 .chat__closing-button {
-  height: 56px;
-  border-radius: 18px;
-  font-size: 17px;
+  height: clamp(50px, 6dvh, 66px);
+  border-radius: clamp(16px, 2dvh, 22px);
+  font-size: clamp(16px, min(1.5vw, 2.05dvh), 21px);
   font-weight: 700;
   @include focus-ring;
 
@@ -478,42 +842,44 @@ $ink: #33291d;
   }
 
   &--plain {
-    background: #f1f3f2;
+    background: #ede9e0;
     color: $ink;
 
     &:hover:not(:disabled) {
-      background: #e6e9e7;
+      background: #e3ded3;
     }
   }
 
   &:disabled {
     cursor: default;
-    opacity: 0.75;
+    opacity: 0.72;
   }
 }
 
 .chat__error {
-  margin-top: 14px;
+  margin-top: 12px;
   font-size: 14px;
   font-weight: 600;
   color: $color-danger;
 }
 
-.chat__loading,
-.chat__load-error {
-  margin-top: 30vh;
-  padding: 18px 22px;
-  border-radius: 20px;
+.chat__load-card {
+  margin-bottom: 30vh;
+  padding: 20px 24px;
+  border-radius: 22px;
   background: $cream;
+  backdrop-filter: blur(14px);
+  border: 1.5px solid #fff;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
+  box-shadow: 0 12px 28px rgb(28 42 24 / 15%);
 }
 
 .chat__retry {
   display: block;
   margin: 12px auto 0;
-  padding: 8px 18px;
+  padding: 9px 20px;
   border-radius: 14px;
   background: $color-accent-strong;
   color: #fff;
@@ -521,7 +887,99 @@ $ink: #33291d;
   @include focus-ring;
 }
 
-:deep(.session-done) {
-  max-width: 420px;
+.line-fade-enter-active,
+.line-fade-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.line-fade-enter-from {
+  opacity: 0;
+  transform: translateY(5px);
+}
+
+.line-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.hint-slide-enter-active,
+.hint-slide-leave-active {
+  transition:
+    opacity 0.24s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hint-slide-enter-from,
+.hint-slide-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@keyframes choice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes choice-pop {
+  0% {
+    transform: scale(1);
+  }
+
+  40% {
+    transform: scale(1.025);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes gentle-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  30% {
+    transform: translateX(-3px);
+  }
+
+  70% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes hint-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 201 60 / 32%);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px rgb(255 201 60 / 0%);
+  }
+}
+
+@include reduced-motion {
+  .chat__choice-item,
+  .chat__choice--nudge,
+  .chat__choice--muted,
+  .chat__choice--highlight,
+  .chat__choice--correct {
+    animation: none;
+  }
+
+  .chat__next-fill {
+    transition: none;
+  }
 }
 </style>

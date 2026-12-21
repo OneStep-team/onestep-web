@@ -14,6 +14,8 @@ declare module 'vue-router' {
     requiresGuardian?: boolean
     /** 아이 프로필 선택 필요 (F1321) */
     requiresChild?: boolean
+    /** 3D 마을 무대를 공유하는 화면(마을 ↔ 짧은 대화) */
+    villageStage?: boolean
     /** 보호자 화면에서 이 화면이 속한 메뉴 (메뉴 강조) */
     guardianSection?: string
     /** 보호자 화면 모바일 아래 탭을 보일지 (메뉴 첫 화면만) */
@@ -55,17 +57,22 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      path: '/village',
-      name: ROUTE_NAMES.VILLAGE,
-      component: () => import('@/views/child/VillageView.vue'),
-      meta: { requiresAuth: true, requiresChild: true },
-    },
-    {
-      // :id 는 학습 세션 번호 (POST /api/game/sessions 의 sessionId)
-      path: '/session/:id(\\d+)/chat',
-      name: ROUTE_NAMES.SESSION_CHAT,
-      component: () => import('@/views/session/ChatView.vue'),
-      meta: { requiresAuth: true, requiresChild: true },
+      path: '/',
+      component: () => import('@/views/child/VillageStageLayout.vue'),
+      meta: { requiresAuth: true, requiresChild: true, villageStage: true },
+      children: [
+        {
+          path: 'village',
+          name: ROUTE_NAMES.VILLAGE,
+          component: () => import('@/views/child/VillageView.vue'),
+        },
+        {
+          // :id 는 학습 세션 번호 (POST /api/game/sessions 의 sessionId)
+          path: 'session/:id(\\d+)/chat',
+          name: ROUTE_NAMES.SESSION_CHAT,
+          component: () => import('@/views/session/ChatView.vue'),
+        },
+      ],
     },
     {
       path: '/session/:id(\\d+)/call',
@@ -84,6 +91,12 @@ const router = createRouter({
           name: ROUTE_NAMES.GUARDIAN_REPORTS,
           component: () => import('@/views/guardian/ReportDashboardView.vue'),
           meta: { guardianSection: ROUTE_NAMES.GUARDIAN_REPORTS, guardianTab: true },
+        },
+        {
+          path: 'reports/expert',
+          name: ROUTE_NAMES.GUARDIAN_REPORT_EXPERT,
+          component: () => import('@/views/guardian/ReportExpertView.vue'),
+          meta: { guardianSection: ROUTE_NAMES.GUARDIAN_REPORTS },
         },
         {
           path: 'reports/:id(\\d+)',

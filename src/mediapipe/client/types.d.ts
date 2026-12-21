@@ -13,4 +13,5 @@ export type NpcSide = 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM' | 'CENTER'
 export declare const EMOTIONS: readonly ClientEmotion[]
 export declare const EXCEPTION_TYPES: Readonly<Record<ClientException, ClientException>>
 export declare const EXPRESSION_CUES: Readonly<Record<ExpressionCue, ExpressionCue>>
+export declare const EXPRESSION_CUE_TEXTS: Readonly<Record<ExpressionCue, string>>
 export declare const NPC_SIDES: readonly NpcSide[]

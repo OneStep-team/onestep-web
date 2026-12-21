@@ -24,6 +24,10 @@ export function createWalk(
   player.add(sprite.object, shadow)
 
   let active = false
+  let dialogueLocked = false
+  let viewWidth = 1
+  let viewHeight = 1
+  let baseFov = 55
   let yaw = startYaw,
     pitch = 0.31,
     distance = 5.4
@@ -38,6 +42,25 @@ export function createWalk(
     last = 0
   // Only explicit pinch/wheel input changes the orbit radius.
   const sightDistance = { value: distance }
+  function applyViewOffset(blend: number) {
+    if (!viewWidth || !viewHeight) return
+    const clamped = clamp(blend, 0, 1)
+    if (clamped <= 0.001) {
+      camera.clearViewOffset()
+    } else {
+      const aspect = viewWidth / viewHeight
+      const wide = THREE.MathUtils.smoothstep(aspect, 1, 1.8)
+      camera.setViewOffset(
+        viewWidth,
+        viewHeight,
+        0,
+        -viewHeight * (0.095 * wide * clamped),
+        viewWidth,
+        viewHeight,
+      )
+    }
+    camera.updateProjectionMatrix()
+  }
   function updateCamera() {
     target.copy(player.position).multiplyScalar(metresPerUnit)
     target.y += 1.07
@@ -200,17 +223,59 @@ export function createWalk(
     reset,
     sightDistance,
     resize(width: number, height: number) {
+      viewWidth = width
+      viewHeight = height
       const aspect = width / height
+      camera.aspect = aspect
       // Keep the horizon and the path ahead visible without changing orbit distance.
-      const wide = THREE.MathUtils.smoothstep(aspect, 1, 1.8)
-      camera.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(1 / aspect)), 49, 55)
-      camera.setViewOffset(width, height, 0, -height * (0.095 * wide), width, height)
+      baseFov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(1 / aspect)), 49, 55)
+      if (dialogueLocked) {
+        camera.clearViewOffset()
+        camera.updateProjectionMatrix()
+      } else {
+        camera.fov = baseFov
+        applyViewOffset(1)
+      }
+    },
+    setViewOffsetBlend: applyViewOffset,
+    setPlayerOpacity(opacity: number) {
+      const clamped = clamp(opacity, 0, 1)
+      sprite.setOpacity(clamped)
+      shadow.material.opacity = clamped
+      player.visible = clamped > 0.01
+    },
+    getCameraSnapshot() {
+      target.copy(player.position).multiplyScalar(metresPerUnit)
+      target.y += 1.07
+      return {
+        position: camera.position.clone(),
+        target: target.clone(),
+        fov: camera.fov,
+        aspect: camera.aspect,
+      }
+    },
+    setDialogueLocked(locked: boolean) {
+      dialogueLocked = locked
+      if (!locked && viewWidth && viewHeight) {
+        camera.fov = baseFov
+        applyViewOffset(1)
+        updateCamera()
+      }
+    },
+    setPlayerAt(xUnits: number, zUnits: number, yawRad?: number) {
+      player.position.set(xUnits, surface(xUnits, zUnits), zUnits)
+      if (yawRad !== undefined) {
+        yaw = yawRad
+        player.rotation.y = yawRad
+      }
     },
     enable(value: boolean) {
       active = value
-      player.visible = true
+      if (!dialogueLocked) {
+        player.visible = true
+      }
       stop()
-      if (active) updateCamera()
+      if (active && !dialogueLocked) updateCamera()
     },
     dispose() {
       stop()
