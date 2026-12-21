@@ -654,9 +654,9 @@ $ink: #33291d;
 }
 
 .chat__line {
-  font-size: clamp(19px, min(2.1vw, 2.8dvh), 30px);
+  font-size: clamp(18px, min(1.95vw, 2.6dvh), 26px);
   font-weight: 800;
-  line-height: 1.38;
+  line-height: 1.46;
   white-space: pre-line;
   word-break: keep-all;
   letter-spacing: -0.015em;
