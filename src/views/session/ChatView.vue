@@ -542,7 +542,7 @@ $ink: #33291d;
   min-height: 48px;
 
   @include landscape-compact {
-    min-height: 38px;
+    min-height: 36px;
   }
 }
 
@@ -657,9 +657,9 @@ $ink: #33291d;
   box-shadow: 0 14px 38px rgb(28 42 24 / 18%);
 
   @include landscape-compact {
-    margin-top: -18px;
+    margin-top: -12px;
     width: min(640px, 100%);
-    padding: 14px 18px 12px;
+    padding: 12px 18px 8px;
     border-radius: 20px;
   }
 }
@@ -745,9 +745,9 @@ $ink: #33291d;
   }
 
   @include landscape-compact {
-    margin-top: 6px;
-    padding: 7px 12px;
-    font-size: 13px;
+    margin-top: 4px;
+    padding: 5px 10px;
+    font-size: 12px;
   }
 }
 
@@ -792,10 +792,10 @@ $ink: #33291d;
   @include focus-ring;
 
   @include landscape-compact {
-    min-height: 36px;
-    padding: 6px 14px;
+    min-height: 32px;
+    padding: 4px 12px;
     border-radius: 16px;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   svg {
