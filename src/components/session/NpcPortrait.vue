@@ -15,8 +15,8 @@ const props = withDefaults(
     emotion: Emotion | null
     name: string
     place?: PlaceCode | null
-    /** arch: 위가 둥근 틀(대화), panel: 네모 틀(영상편지) */
-    shape?: 'arch' | 'panel'
+    /** arch: 위가 둥근 틀(대화), panel: 네모 틀(완료), call: 영상통화 타일 */
+    shape?: 'arch' | 'panel' | 'call'
     /** 이름표를 숨긴다 */
     hideName?: boolean
   }>(),
@@ -77,6 +77,13 @@ const face = computed(() => npcFace(props.modelKey, props.emotion))
     border-radius: 24px 24px 0 0;
   }
 
+  .npc-portrait--call & {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 0;
+  }
+
   .npc-portrait--bakery & {
     background:
       radial-gradient(120% 70% at 50% 100%, #f3d3a1 0%, transparent 60%),
@@ -90,6 +97,20 @@ const face = computed(() => npcFace(props.modelKey, props.emotion))
   height: auto;
   margin-bottom: -2%;
   filter: drop-shadow(0 6px 10px rgb(60 40 20 / 18%));
+}
+
+.npc-portrait--call {
+  width: 100%;
+  height: 100%;
+
+  .npc-portrait__face {
+    width: auto;
+    max-width: 82%;
+    max-height: 92%;
+    height: auto;
+    object-fit: contain;
+    margin-bottom: -1%;
+  }
 }
 
 .npc-portrait__name {
@@ -106,7 +127,21 @@ const face = computed(() => npcFace(props.modelKey, props.emotion))
   transform: translateY(40%) rotate(-3deg);
 }
 
-.npc-portrait--panel .npc-portrait__name {
+.npc-portrait--panel .npc-portrait--call {
+  width: 100%;
+  height: 100%;
+
+  .npc-portrait__face {
+    width: auto;
+    max-width: 82%;
+    max-height: 92%;
+    height: auto;
+    object-fit: contain;
+    margin-bottom: -1%;
+  }
+}
+
+.npc-portrait__name {
   transform: none;
   bottom: 12px;
 }

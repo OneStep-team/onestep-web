@@ -1,11 +1,15 @@
 import * as THREE from 'three'
+import type { TimeOfDay, WeatherType } from '@/types/game'
 import { type Collision, spawn } from './Collision'
-import { playerShade } from './Daylight'
+import { characterTint, playerShade } from './Daylight'
 import { createPlayerSprite } from './PlayerSprite'
 import { metresPerUnit, unit } from './Terrain'
 import { surface } from './Village'
 
 const clamp = THREE.MathUtils.clamp
+const DEFAULT_PITCH = 0.21
+const DEFAULT_DISTANCE = 5.0
+const TARGET_HEIGHT = 1.02
 
 export function createWalk(
   canvas: HTMLCanvasElement,
@@ -29,8 +33,10 @@ export function createWalk(
   let viewHeight = 1
   let baseFov = 55
   let yaw = startYaw,
-    pitch = 0.31,
-    distance = 5.4
+    pitch = DEFAULT_PITCH,
+    distance = DEFAULT_DISTANCE
+  let playerOpacity = 1
+  let shadowScale = 1
   const target = new THREE.Vector3()
   const moved = new THREE.Vector3()
   const stickInput = new THREE.Vector2()
@@ -54,7 +60,7 @@ export function createWalk(
         viewWidth,
         viewHeight,
         0,
-        -viewHeight * (0.095 * wide * clamped),
+        -viewHeight * (0.075 * wide * clamped),
         viewWidth,
         viewHeight,
       )
@@ -63,7 +69,7 @@ export function createWalk(
   }
   function updateCamera() {
     target.copy(player.position).multiplyScalar(metresPerUnit)
-    target.y += 1.07
+    target.y += TARGET_HEIGHT
     const horizontal = distance * Math.cos(pitch)
     camera.position
       .set(horizontal * Math.sin(yaw), distance * Math.sin(pitch), horizontal * Math.cos(yaw))
@@ -75,8 +81,8 @@ export function createWalk(
   }
   function reset() {
     yaw = startYaw
-    pitch = 0.31
-    distance = 5.4
+    pitch = DEFAULT_PITCH
+    distance = DEFAULT_DISTANCE
     updateCamera()
   }
   function tick(now: number) {
@@ -186,7 +192,7 @@ export function createWalk(
         )
       } else {
         yaw -= (next.x - prev.x) * 0.007
-        pitch = clamp(pitch + (next.y - prev.y) * 0.005, 0.12, 1.25)
+        pitch = clamp(pitch + (next.y - prev.y) * 0.005, 0.1, 1.25)
       }
       prev.copy(next)
       updateCamera()
@@ -240,13 +246,20 @@ export function createWalk(
     setViewOffsetBlend: applyViewOffset,
     setPlayerOpacity(opacity: number) {
       const clamped = clamp(opacity, 0, 1)
+      playerOpacity = clamped
       sprite.setOpacity(clamped)
-      shadow.material.opacity = clamped
+      shadow.material.opacity = clamped * shadowScale
       player.visible = clamped > 0.01
+    },
+    setAtmosphere(weather: WeatherType, timeOfDay: TimeOfDay) {
+      const tint = characterTint(weather, timeOfDay)
+      sprite.setTint(tint.spriteColor)
+      shadowScale = tint.shadowScale
+      shadow.material.opacity = playerOpacity * shadowScale
     },
     getCameraSnapshot() {
       target.copy(player.position).multiplyScalar(metresPerUnit)
-      target.y += 1.07
+      target.y += TARGET_HEIGHT
       return {
         position: camera.position.clone(),
         target: target.clone(),

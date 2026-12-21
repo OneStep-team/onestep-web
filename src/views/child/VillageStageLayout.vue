@@ -417,6 +417,8 @@ onUnmounted(() => {
             emotion="HAPPY"
             :name="welcomeNpcName"
             motion-state="welcome"
+            :weather="weatherType"
+            :time-of-day="timeOfDay"
           />
 
           <div class="welcome__card">
@@ -610,6 +612,11 @@ onUnmounted(() => {
   @include pointer-desktop {
     display: none;
   }
+
+  @include landscape-compact {
+    width: clamp(92px, 25dvh, 118px);
+    bottom: 12px;
+  }
 }
 
 .village-stage__knob {
@@ -634,6 +641,11 @@ onUnmounted(() => {
 
   @include desktop {
     padding: max(18px, 2dvh) 32px max(22px, 2.5dvh);
+  }
+
+  @include landscape-compact {
+    padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   }
 }
 
@@ -673,6 +685,13 @@ onUnmounted(() => {
   backdrop-filter: blur(18px) saturate(1.15);
   border: 2px solid rgb(255 255 255 / 95%);
   box-shadow: 0 14px 38px rgb(28 42 24 / 18%);
+
+  @include landscape-compact {
+    margin-top: -18px;
+    width: min(620px, 100%);
+    padding: 16px 20px 14px;
+    border-radius: 22px;
+  }
 }
 
 .welcome__name {
@@ -697,6 +716,10 @@ onUnmounted(() => {
   color: #33291d;
   white-space: pre-line;
   word-break: keep-all;
+
+  @include landscape-compact {
+    font-size: 17px;
+  }
 }
 
 .welcome__loading {
@@ -711,6 +734,12 @@ onUnmounted(() => {
   font-size: clamp(15px, min(1.35vw, 1.85dvh), 19px);
   font-weight: 700;
   color: #5b5046;
+
+  @include landscape-compact {
+    margin-top: 10px;
+    padding: 8px 14px;
+    font-size: 13.5px;
+  }
 }
 
 .welcome__dots {

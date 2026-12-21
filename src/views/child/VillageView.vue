@@ -254,6 +254,10 @@ onUnmounted(() => {
     left: max(32px, env(safe-area-inset-left));
     right: max(32px, env(safe-area-inset-right));
   }
+
+  @include landscape-compact {
+    top: max(10px, env(safe-area-inset-top));
+  }
 }
 
 .village-hud__left,
@@ -273,6 +277,10 @@ onUnmounted(() => {
   height: 48px;
   color: $color-text;
   border-radius: 999px;
+
+  @include landscape-compact {
+    height: 40px;
+  }
 }
 
 .village-hud__icon-button,
@@ -289,6 +297,10 @@ onUnmounted(() => {
 
 .village-hud__icon-button {
   width: 48px;
+
+  @include landscape-compact {
+    width: 40px;
+  }
 }
 
 .village-hud__pill {
@@ -376,6 +388,14 @@ onUnmounted(() => {
     left: auto;
     right: max(16px, env(safe-area-inset-right));
     width: min(220px, calc(100% - 200px));
+    transform: none;
+  }
+
+  @include landscape-compact {
+    left: auto;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    width: min(230px, 42vw);
     transform: none;
   }
 }

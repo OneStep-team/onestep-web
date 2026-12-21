@@ -161,6 +161,12 @@ onMounted(load)
   @include desktop {
     padding: 24px 62px 64px;
   }
+
+  @include landscape-compact {
+    max-width: 920px;
+    padding: 12px 20px 24px;
+    gap: 14px;
+  }
 }
 
 .topic__head {
@@ -175,6 +181,11 @@ onMounted(load)
   font-size: 30px;
   font-weight: 800;
   letter-spacing: -0.02em;
+
+  @include landscape-compact {
+    margin-top: 6px;
+    font-size: 23px;
+  }
 }
 
 .topic__meta {
@@ -185,6 +196,10 @@ onMounted(load)
 .topic__card {
   @include glass-card;
   padding: 24px 26px;
+
+  @include landscape-compact {
+    padding: 16px 18px;
+  }
 }
 
 .topic__label {
@@ -218,6 +233,12 @@ onMounted(load)
 
   @include tablet {
     max-width: 360px;
+  }
+
+  @include landscape-compact {
+    flex-direction: row;
+    align-items: center;
+    max-width: none;
   }
 }
 

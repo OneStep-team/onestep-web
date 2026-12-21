@@ -1,13 +1,14 @@
 <!--
-  SCR-SES-003 영상편지 (시안 14 준비, 15 완료). 전달사항 2 (12/20) 3~6번 기준.
-  - 위: 친구 얼굴, 아래: 내 카메라. 판정을 기다리거나 친구 말을 듣는 동안에도 카메라를 켜 둔다
+  SCR-SES-003 영상편지 (영상통화형 좌·우 분할 UI).
+  - 왼쪽: 친구 화면(NpcPortrait), 오른쪽: 내 카메라. 판정을 기다리거나 친구 말을 듣는 동안에도 카메라를 켜 둔다
+  - 시선 추적 기준(options.npcSide)을 'LEFT' 로 두어 좌·우 배치와 일치시킨다
   - 통화는 끊김 없이 이어지고(continuous), 서버가 finished 를 줄 때만 끝난다. "한 번 더 해 보기" 버튼은 없다
-  - 무응답이 계속돼도 끝나지 않으므로 "그만하기"를 둔다: 통화 중지 → 카메라·마이크 끄기 → 세션 종료
+  - 무응답이 계속돼도 끝나지 않으므로 "그만하기"(통화 종료)를 둔다: 통화 중지 → 카메라·마이크 끄기 → 세션 종료
   - 하나만 맞았을 때 칭찬처럼 보이지 않게 failureReason 으로 문구를 고른다. 실시간 표정은 참고로만 보여 준다
   - 체험 모드는 카메라를 켜지 않고 몇 초마다 제출한 것처럼 흐름만 보여 준다
 -->
 <script setup lang="ts">
-import { ChevronLeft, Video } from 'lucide-vue-next'
+import { ChevronLeft, Mic, PhoneCall, PhoneOff, RotateCcw, Video } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref, shallowRef, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -33,7 +34,7 @@ const closing = game.closingOf(sessionId)
 const session = shallowRef<GameSession | null>(null)
 const place = shallowRef<GamePlace | null>(null)
 const loadError = ref('')
-/** 준비 화면(시안 14)에서 연습 시작 전 */
+/** 준비 화면에서 연습 시작 전 */
 const ready = ref(false)
 /** 준비 화면에서 "다음에 할래요"로 끝냄 */
 const skipped = ref(false)
@@ -45,7 +46,7 @@ const options = reactive<VideoLetterCallOptions>({
   sessionId,
   commLevel: 2,
   targetEmotion: 'HAPPY',
-  npcSide: 'TOP',
+  npcSide: 'LEFT',
 })
 const call = useVideoLetterCall(options)
 
@@ -58,8 +59,9 @@ const isOver = computed(
   () => skipped.value || call.phase.value === 'finished' || call.phase.value === 'stopped',
 )
 const isCalling = computed(() => !ready.value && call.phase.value === 'calling')
+const npcSpeaking = computed(() => isCalling.value && call.turnState.value === 'FEEDBACK')
 
-/** 시안 14 아래 안내 */
+/** 준비 화면 아래 안내 */
 const readyHint = computed(() => {
   if (auth.isDemo) {
     return '카메라가 켜지지 않는 체험 화면이에요.'
@@ -110,6 +112,13 @@ const done = computed(() => {
       return { title: '오늘도 잘했어요', message: OUT_OF_CHANCES_MESSAGE }
   }
 })
+
+/** 이름 뒤에 받침에 맞춰 '와/과' 를 붙인다 */
+function withAnd(name: string) {
+  const last = name.charCodeAt(name.length - 1)
+  const hangul = last >= 0xac00 && last <= 0xd7a3
+  return name + (hangul && (last - 0xac00) % 28 !== 0 ? '과' : '와')
+}
 
 function errorMessage(error: unknown, fallback: string) {
   if (isApiError(error) && error.code === 'NETWORK_ERROR') {
@@ -195,29 +204,53 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="call">
+  <div class="call" :class="{ 'call--over': isOver }">
     <header class="call__bar">
-      <button
-        type="button"
-        class="call__back"
-        :aria-label="isCalling ? '그만하기' : '마을로 돌아가기'"
-        @click="goBack"
+      <div class="call__bar-left">
+        <button
+          type="button"
+          class="call__back"
+          :aria-label="isCalling ? '그만하기' : '마을로 돌아가기'"
+          @click="goBack"
+        >
+          <ChevronLeft :size="26" :stroke-width="2.2" aria-hidden="true" />
+        </button>
+        <h1 v-if="!isOver" class="call__title">영상편지</h1>
+        <span v-if="isCalling" class="call__live-badge" role="status">
+          <i class="call__live-dot" aria-hidden="true" />
+          {{ withAnd(npcName) }} 통화 중
+        </span>
+      </div>
+
+      <p
+        v-if="!ready && !isOver && session && remaining !== null"
+        class="call__chances"
+        aria-live="polite"
       >
-        <ChevronLeft :size="30" :stroke-width="2.2" aria-hidden="true" />
-      </button>
-      <h1 v-if="!isOver" class="call__title">영상편지</h1>
+        <span>남은 기회</span>
+        <span
+          v-for="index in 3"
+          :key="index"
+          class="call__chance"
+          :class="{ 'call__chance--used': index > remaining }"
+          aria-hidden="true"
+        />
+        <span class="call__sr">{{ remaining }}번</span>
+      </p>
     </header>
 
     <main class="call__main">
-      <p v-if="loadError" class="call__notice" role="alert">
-        {{ loadError }}
-        <button type="button" class="call__button call__button--primary" @click="load">
+      <div v-if="loadError" class="call__notice" role="alert">
+        <p>{{ loadError }}</p>
+        <button type="button" class="call__btn call__btn--primary" @click="load">
+          <RotateCcw :size="18" aria-hidden="true" />
           다시 시도
         </button>
-      </p>
+      </div>
 
       <SessionDone
         v-else-if="isOver"
+        class="call__done"
         :model-key="modelKey"
         :npc-name="npcName"
         :place="place?.code ?? null"
@@ -229,15 +262,26 @@ onMounted(load)
 
       <section v-else-if="session" class="call__stage">
         <div class="call__split">
-          <NpcPortrait
-            shape="panel"
-            :model-key="modelKey"
-            :emotion="session.topicEmotion"
-            :name="npcName"
-            :place="place?.code ?? null"
-          />
-          <div class="call__me">
-            <!-- 판정·피드백 중에도 영상을 숨기지 않는다 (전달사항 6번) -->
+          <!-- 왼쪽 타일: 친구(NPC) 화면 -->
+          <div class="call__tile call__tile--npc" :class="{ 'is-speaking': npcSpeaking }">
+            <NpcPortrait
+              shape="call"
+              hide-name
+              :model-key="modelKey"
+              :emotion="session.topicEmotion"
+              :name="npcName"
+              :place="place?.code ?? null"
+            />
+            <span v-if="npcSpeaking" class="call__badge call__badge--speaking">말하는 중</span>
+            <p v-if="isCalling && result?.npcReaction && !result.isBlocked" class="call__caption">
+              {{ result.npcReaction }}
+            </p>
+            <span class="call__nametag">{{ npcName }}</span>
+          </div>
+
+          <!-- 오른쪽 타일: 내 카메라 화면 -->
+          <div class="call__tile call__tile--me">
+            <!-- 판정·피드백 중에도 영상을 숨기지 않는다 -->
             <video
               v-show="!ready && !auth.isDemo && call.phase.value !== 'unavailable'"
               ref="video"
@@ -250,78 +294,105 @@ onMounted(load)
               v-if="ready || auth.isDemo || call.phase.value === 'unavailable'"
               class="call__placeholder"
             >
-              <Video :size="46" :stroke-width="1.8" aria-hidden="true" />
+              <span class="call__placeholder-icon" aria-hidden="true">
+                <Video :size="36" :stroke-width="1.8" />
+              </span>
               <span>내 얼굴이 보일 자리</span>
             </div>
-            <span v-if="isCalling && turnLabel" class="call__state" role="status">
+
+            <span v-if="isCalling && turnLabel" class="call__badge call__badge--state" role="status">
               {{ turnLabel }}
             </span>
-            <span v-if="isCalling" class="call__volume" aria-hidden="true">
-              <span :style="{ transform: `scaleX(${call.volume.value})` }" />
-            </span>
+
+            <p v-if="isCalling && liveNotice" class="call__live-tip">{{ liveNotice }}</p>
+
+            <div class="call__me-footer">
+              <span class="call__nametag">나</span>
+              <span v-if="isCalling" class="call__volume" aria-hidden="true">
+                <span :style="{ transform: `scaleX(${call.volume.value})` }" />
+              </span>
+            </div>
           </div>
         </div>
 
-        <!-- 시안 14 준비 화면 -->
-        <div v-if="ready" class="call__panel">
-          <h2 class="call__heading">{{ npcName }}에게 한마디 해 볼까요?</h2>
-          <p class="call__sub">{{ readyHint }}</p>
-          <button type="button" class="call__button call__button--primary" @click="begin">
-            연습 시작
-          </button>
-          <button type="button" class="call__button call__button--plain" @click="skip">
-            다음에 할래요
-          </button>
-          <p v-if="skipError" class="call__error" role="alert">{{ skipError }}</p>
-        </div>
+        <!-- 하단 영상통화 안내 및 컨트롤 바 -->
+        <div class="call__dock" aria-live="polite">
+          <div class="call__prompt">
+            <template v-if="ready">
+              <h2 class="call__heading">{{ npcName }}에게 한마디 해 볼까요?</h2>
+              <p class="call__sub">{{ readyHint }}</p>
+              <p v-if="skipError" class="call__error" role="alert">{{ skipError }}</p>
+            </template>
 
-        <div v-else-if="call.phase.value === 'unavailable'" class="call__panel">
-          <h2 class="call__heading">카메라를 켤 수 없어요</h2>
-          <p class="call__sub">
-            브라우저에서 카메라와 마이크를 허용하고 다시 시도하거나, 다음에 해 주세요.
-          </p>
-          <button type="button" class="call__button call__button--primary" @click="begin">
-            다시 시도
-          </button>
-          <button type="button" class="call__button call__button--plain" @click="skip">
-            다음에 할래요
-          </button>
-        </div>
+            <template v-else-if="call.phase.value === 'unavailable'">
+              <h2 class="call__heading">카메라를 켤 수 없어요</h2>
+              <p class="call__sub">
+                브라우저에서 카메라와 마이크를 허용하고 다시 시도하거나, 다음에 해 주세요.
+              </p>
+            </template>
 
-        <div v-else class="call__panel" aria-live="polite">
-          <p v-if="call.phase.value === 'preparing'" class="call__sub">카메라를 준비하고 있어요</p>
-          <template v-else>
-            <h2 class="call__heading">
-              {{ resultMessage || closing?.greetingText || `${npcName}에게 한마디 해 볼까요?` }}
-            </h2>
-            <p v-if="result?.npcReaction && !result.isBlocked" class="call__sub">
-              {{ npcName }}: {{ result.npcReaction }}
-            </p>
-            <p v-if="result?.showModelAnswer && result.modelAnswerSpeech" class="call__model">
-              <strong>이렇게 말해 볼까요?</strong>
-              {{
-                result.modelAnswerExpressionGuide ? `${result.modelAnswerExpressionGuide}로 ` : ''
-              }}"{{ result.modelAnswerSpeech }}"
-            </p>
-            <p v-if="liveNotice" class="call__live">{{ liveNotice }}</p>
-            <p v-if="call.notice.value" class="call__error" role="alert">
-              {{ call.notice.value }}
-            </p>
-          </template>
-          <p v-if="remaining !== null" class="call__chances">
-            남은 기회
-            <span
-              v-for="index in 3"
-              :key="index"
-              class="call__chance"
-              :class="{ 'call__chance--used': index > remaining }"
-              aria-hidden="true"
-            />
-            <span class="call__sr">{{ remaining }}번</span>
-          </p>
-          <button type="button" class="call__button call__button--plain" @click="stopCall">
-            그만하기
-          </button>
+            <template v-else-if="call.phase.value === 'preparing'">
+              <h2 class="call__heading">카메라를 준비하고 있어요</h2>
+              <p class="call__sub">잠시만 기다려 주세요.</p>
+            </template>
+
+            <template v-else>
+              <h2 class="call__heading">
+                {{ resultMessage || closing?.greetingText || `${npcName}에게 한마디 해 볼까요?` }}
+              </h2>
+              <p v-if="result?.showModelAnswer && result.modelAnswerSpeech" class="call__model">
+                <strong>이렇게 말해 볼까요?</strong>
+                {{
+                  result.modelAnswerExpressionGuide ? `${result.modelAnswerExpressionGuide}로 ` : ''
+                }}"{{ result.modelAnswerSpeech }}"
+              </p>
+              <p v-if="call.notice.value" class="call__error" role="alert">
+                {{ call.notice.value }}
+              </p>
+            </template>
+          </div>
+
+          <div class="call__controls">
+            <template v-if="ready">
+              <button type="button" class="call__btn call__btn--ghost" @click="skip">
+                다음에 할래요
+              </button>
+              <button type="button" class="call__btn call__btn--primary" @click="begin">
+                <PhoneCall :size="18" aria-hidden="true" />
+                영상통화 시작
+              </button>
+            </template>
+
+            <template v-else-if="call.phase.value === 'unavailable'">
+              <button type="button" class="call__btn call__btn--ghost" @click="skip">
+                다음에 할래요
+              </button>
+              <button type="button" class="call__btn call__btn--primary" @click="begin">
+                <RotateCcw :size="18" aria-hidden="true" />
+                다시 시도
+              </button>
+            </template>
+
+            <template v-else>
+              <span
+                class="call__mic"
+                :class="{ 'is-active': call.volume.value > 0.08 }"
+                :style="{ '--level': call.volume.value }"
+                aria-hidden="true"
+              >
+                <Mic :size="20" />
+              </span>
+              <button
+                type="button"
+                class="call__btn call__btn--hangup"
+                aria-label="그만하기"
+                @click="stopCall"
+              >
+                <PhoneOff :size="19" aria-hidden="true" />
+                통화 종료
+              </button>
+            </template>
+          </div>
         </div>
       </section>
 
@@ -334,67 +405,219 @@ onMounted(load)
 @use '@/assets/styles/variables' as *;
 @use '@/assets/styles/mixins' as *;
 
-$ink: #2e2a24;
-
 .call {
-  min-height: 100dvh;
-  background: #fff;
-  color: $ink;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: radial-gradient(circle at 20% 0%, #243b31 0%, #16231d 55%, #111b17 100%);
+  color: #f4f7f5;
+
+  &--over {
+    overflow-y: auto;
+  }
 }
 
 .call__bar {
-  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 12px;
   height: 60px;
-  max-width: 560px;
-  margin: 0 auto;
-  padding-top: env(safe-area-inset-top);
+  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0
+    max(16px, env(safe-area-inset-left));
+
+  @include landscape-compact {
+    height: 44px;
+    padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0
+      max(12px, env(safe-area-inset-left));
+  }
+}
+
+.call__bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .call__back {
-  position: absolute;
-  left: 8px;
+  flex: none;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  transition: background-color 0.15s;
   @include focus-ring;
+
+  &:hover {
+    background: rgb(255 255 255 / 20%);
+  }
+
+  @include landscape-compact {
+    width: 34px;
+    height: 34px;
+  }
 }
 
 .call__title {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 800;
+  white-space: nowrap;
+
+  @include landscape-compact {
+    font-size: 15px;
+  }
+}
+
+.call__live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgb(47 168 102 / 24%);
+  border: 1px solid rgb(120 226 164 / 35%);
+  font-size: 13px;
+  font-weight: 700;
+  color: #d6fbe4;
+  white-space: nowrap;
+
+  @include landscape-compact {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+}
+
+.call__live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6ee89a;
+  animation: live-pulse 1.6s ease-in-out infinite;
+
+  @include reduced-motion {
+    animation: none;
+  }
+}
+
+.call__chances {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  font-size: 13px;
+  font-weight: 700;
+  color: #e4ede7;
+
+  @include landscape-compact {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+}
+
+.call__chance {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffd15c;
+
+  &--used {
+    background: rgb(255 255 255 / 24%);
+  }
+}
+
+.call__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .call__main {
+  flex: 1;
+  min-height: 0;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding: 8px 20px 32px;
+  padding: 8px max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+
+  @include landscape-compact {
+    padding: 4px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+      max(14px, env(safe-area-inset-left));
+  }
 }
 
-.call__stage,
-.call__main > :deep(.session-done) {
+.call__done {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
+  margin: auto 0;
 
-  @include desktop {
-    max-width: 520px;
+  @include landscape-compact {
+    max-width: 660px;
+  }
+}
+
+.call__stage {
+  width: 100%;
+  max-width: 1280px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.8dvh, 18px);
+
+  @include landscape-compact {
+    gap: 8px;
   }
 }
 
 .call__split {
-  border-radius: 24px;
-  overflow: hidden;
-  background: #ecf1ef;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 1.6vw, 20px);
+
+  @include landscape-compact {
+    gap: 10px;
+  }
 }
 
-.call__me {
+.call__tile {
   position: relative;
-  aspect-ratio: 1.48;
-  background: #ecf1ef;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 2px solid rgb(255 255 255 / 12%);
+  background: #21302a;
+  box-shadow: 0 14px 34px rgb(0 0 0 / 28%);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+
+  @include landscape-compact {
+    border-radius: 16px;
+  }
+
+  &.is-speaking {
+    border-color: #6ee89a;
+    box-shadow:
+      0 0 0 4px rgb(110 232 154 / 22%),
+      0 14px 34px rgb(0 0 0 / 32%);
+  }
 }
 
 .call__video {
@@ -413,41 +636,161 @@ $ink: #2e2a24;
   align-items: center;
   justify-content: center;
   gap: 12px;
+  background: linear-gradient(160deg, #25362f 0%, #1d2b25 100%);
   font-size: 15px;
-  font-weight: 500;
-  color: #4d6560;
+  font-weight: 600;
+  color: #b7c8bf;
 
-  svg {
-    color: #5f7a73;
+  @include landscape-compact {
+    gap: 8px;
+    font-size: 13px;
   }
 }
 
-.call__state {
+.call__placeholder-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 10%);
+  color: #d7e5dd;
+
+  @include landscape-compact {
+    width: 54px;
+    height: 54px;
+  }
+}
+
+.call__badge {
   position: absolute;
-  left: 12px;
-  top: 12px;
+  left: 14px;
+  top: 14px;
   padding: 6px 12px;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 88%);
+  border-radius: 999px;
   font-size: 13px;
   font-weight: 700;
-  color: $color-accent-strong;
+  backdrop-filter: blur(10px);
+
+  @include landscape-compact {
+    left: 10px;
+    top: 10px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  &--speaking {
+    background: #1f7a49;
+    color: #fff;
+  }
+
+  &--state {
+    background: rgb(16 32 25 / 72%);
+    border: 1px solid rgb(255 255 255 / 18%);
+    color: #e9f6ee;
+  }
+}
+
+.call__caption {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 54px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgb(255 253 246 / 94%);
+  color: #2e2a24;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: keep-all;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 20%);
+
+  @include landscape-compact {
+    bottom: 42px;
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 12px;
+  }
+}
+
+.call__live-tip {
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgb(255 215 94 / 92%);
+  color: #3a2a12;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  @include landscape-compact {
+    bottom: 40px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+}
+
+.call__me-footer {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+
+  @include landscape-compact {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .call__nametag {
+    position: static;
+  }
+}
+
+.call__nametag {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgb(16 28 22 / 68%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  backdrop-filter: blur(8px);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff;
+
+  @include landscape-compact {
+    left: 10px;
+    bottom: 10px;
+    padding: 3px 10px;
+    font-size: 12px;
+  }
 }
 
 .call__volume {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
+  flex: 1;
+  max-width: 140px;
   height: 6px;
-  border-radius: 3px;
-  background: rgb(255 255 255 / 55%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 26%);
   overflow: hidden;
 
   span {
     display: block;
     height: 100%;
-    background: #8fd16a;
+    background: #82e894;
     transform-origin: left;
     transition: transform 0.1s linear;
 
@@ -457,120 +800,185 @@ $ink: #2e2a24;
   }
 }
 
-.call__panel {
+.call__dock {
+  flex: none;
   display: flex;
-  flex-direction: column;
-  padding-top: 26px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 9%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  backdrop-filter: blur(14px);
+
+  @include landscape-compact {
+    gap: 12px;
+    padding: 9px 14px;
+    border-radius: 16px;
+  }
+}
+
+.call__prompt {
+  min-width: 0;
+  flex: 1;
 }
 
 .call__heading {
-  font-size: 22px;
+  font-size: clamp(16px, 1.45vw, 20px);
   font-weight: 800;
-  line-height: 1.35;
+  line-height: 1.3;
+  color: #fff;
   word-break: keep-all;
+
+  @include landscape-compact {
+    font-size: 14.5px;
+  }
 }
 
 .call__sub {
-  margin-top: 8px;
-  font-size: 15px;
+  margin-top: 4px;
+  font-size: 13.5px;
   font-weight: 500;
-  line-height: 1.5;
-  color: #6b675f;
+  line-height: 1.4;
+  color: #c5d4cb;
+
+  @include landscape-compact {
+    margin-top: 2px;
+    font-size: 12px;
+  }
 }
 
 .call__model {
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: #fff6d8;
-  font-size: 15px;
-  line-height: 1.5;
+  margin-top: 6px;
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgb(255 232 153 / 18%);
+  border: 1px solid rgb(255 220 120 / 35%);
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fff3cc;
 
   strong {
-    display: block;
-    margin-bottom: 2px;
+    margin-right: 6px;
     font-weight: 800;
+    color: #ffd96a;
+  }
+
+  @include landscape-compact {
+    margin-top: 4px;
+    padding: 4px 9px;
+    font-size: 11.5px;
   }
 }
 
-.call__live {
-  margin-top: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #9a6b00;
-}
-
-.call__chances {
+.call__controls {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 16px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #4d6560;
-}
+  gap: 10px;
 
-.call__chance {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: $color-accent;
-
-  &--used {
-    background: #d8dedb;
+  @include landscape-compact {
+    gap: 8px;
   }
 }
 
-.call__sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.call__mic {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 12%);
+  color: #dce9e1;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
+
+  &.is-active {
+    background: rgb(47 168 102 / 34%);
+    color: #9bf7b6;
+    box-shadow: 0 0 0 5px rgb(110 232 154 / 20%);
+  }
+
+  @include landscape-compact {
+    width: 40px;
+    height: 40px;
+  }
 }
 
-.call__button {
-  height: 56px;
-  margin-top: 14px;
-  border-radius: 18px;
-  font-size: 17px;
-  font-weight: 700;
+.call__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s,
+    transform 0.12s;
   @include focus-ring;
 
+  &:active {
+    transform: translateY(1px);
+  }
+
+  @include landscape-compact {
+    height: 40px;
+    padding: 0 16px;
+    font-size: 13.5px;
+    gap: 6px;
+  }
+
   &--primary {
-    margin-top: 22px;
-    background: $color-accent-strong;
+    background: #2fa866;
     color: #fff;
 
     &:hover {
-      background: #1f6340;
+      background: #269156;
     }
   }
 
-  &--plain {
-    background: #f1f3f2;
-    color: $ink;
+  &--ghost {
+    background: rgb(255 255 255 / 12%);
+    color: #eef5f1;
 
     &:hover {
-      background: #e6e9e7;
+      background: rgb(255 255 255 / 20%);
+    }
+  }
+
+  &--hangup {
+    background: #dc4545;
+    color: #fff;
+
+    &:hover {
+      background: #c23535;
     }
   }
 }
 
 .call__error {
-  margin-top: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  color: $color-danger;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffb3b3;
 }
 
 .call__notice {
   display: flex;
   flex-direction: column;
-  margin-top: 30vh;
+  align-items: center;
+  gap: 16px;
   font-size: 16px;
   font-weight: 600;
   text-align: center;
+  color: #e4ede7;
 }
 
 // 성공 + playEndingAnimation: 친구 얼굴이 한 번 통 튄다
@@ -579,6 +987,19 @@ $ink: #2e2a24;
 
   @include reduced-motion {
     animation: none;
+  }
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
   }
 }
 

@@ -13,6 +13,20 @@
   }
 }
 
+// 가로 화면이면서 세로가 짧은 모바일 기기 (예: 667×375, 844×390, 932×430)
+@mixin landscape-compact {
+  @media (orientation: landscape) and (max-height: 540px) {
+    @content;
+  }
+}
+
+// 보호자 왼쪽 메뉴를 띄울 폭 (태블릿 이상 또는 모바일 가로 화면)
+@mixin guardian-rail {
+  @media (min-width: $bp-tablet), (orientation: landscape) and (min-width: 560px) {
+    @content;
+  }
+}
+
 @mixin reduced-motion {
   @media (prefers-reduced-motion: reduce) {
     @content;

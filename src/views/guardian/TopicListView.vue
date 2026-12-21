@@ -126,6 +126,11 @@ onMounted(load)
   @include desktop {
     padding: 72px 62px 64px;
   }
+
+  @include landscape-compact {
+    max-width: 960px;
+    padding: 16px 20px 28px;
+  }
 }
 
 .topics__title {
@@ -136,12 +141,20 @@ onMounted(load)
   @include tablet {
     font-size: 38px;
   }
+
+  @include landscape-compact {
+    font-size: 24px;
+  }
 }
 
 .topics__filters {
   display: flex;
   gap: 6px;
   margin-top: 26px;
+
+  @include landscape-compact {
+    margin-top: 14px;
+  }
 }
 
 .topics__filter {
@@ -152,6 +165,11 @@ onMounted(load)
   color: $color-text;
   transition: background 0.15s;
   @include focus-ring;
+
+  @include landscape-compact {
+    padding: 7px 14px;
+    font-size: 14px;
+  }
 
   &.is-active {
     background: $color-text;
@@ -180,6 +198,16 @@ onMounted(load)
   flex-direction: column;
   gap: 14px;
   margin-top: 24px;
+
+  @include landscape-compact {
+    margin-top: 14px;
+    gap: 10px;
+  }
+
+  @media (orientation: landscape) and (max-height: 540px) and (min-width: 680px) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .topics__card {
@@ -192,6 +220,11 @@ onMounted(load)
   text-decoration: none;
   transition: transform 0.12s;
   @include focus-ring;
+
+  @include landscape-compact {
+    padding: 12px 14px;
+    gap: 10px;
+  }
 
   &:hover {
     transform: translateY(-1px);
@@ -216,6 +249,10 @@ onMounted(load)
   strong {
     font-size: 18px;
     font-weight: 700;
+
+    @include landscape-compact {
+      font-size: 15px;
+    }
   }
 
   span {
@@ -243,6 +280,11 @@ onMounted(load)
 
   @include tablet {
     max-width: 360px;
+  }
+
+  @include landscape-compact {
+    margin-top: 16px;
+    max-width: 280px;
   }
 }
 

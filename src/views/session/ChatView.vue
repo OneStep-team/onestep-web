@@ -387,6 +387,8 @@ onBeforeUnmount(() => {
           :name="npcName"
           motion-state="done"
           :motion-nonce="motionNonce"
+          :weather="stage?.weather.value?.weatherType ?? 'SUNNY'"
+          :time-of-day="stage?.timeOfDay.value ?? 'DAY'"
         />
         <div class="chat__card">
           <span class="chat__name">{{ npcName }}</span>
@@ -414,6 +416,8 @@ onBeforeUnmount(() => {
           :name="npcName"
           :motion-state="motionState"
           :motion-nonce="motionNonce"
+          :weather="stage?.weather.value?.weatherType ?? 'SUNNY'"
+          :time-of-day="stage?.timeOfDay.value ?? 'DAY'"
         />
 
         <div class="chat__card">
@@ -521,6 +525,11 @@ $ink: #33291d;
   @include desktop {
     padding: max(18px, 2dvh) 32px max(22px, 2.5dvh);
   }
+
+  @include landscape-compact {
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
 }
 
 .chat__bar {
@@ -531,6 +540,10 @@ $ink: #33291d;
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
+
+  @include landscape-compact {
+    min-height: 38px;
+  }
 }
 
 .chat__back {
@@ -553,6 +566,11 @@ $ink: #33291d;
       background: #fff;
     }
   }
+
+  @include landscape-compact {
+    width: 38px;
+    height: 38px;
+  }
 }
 
 .chat__place {
@@ -565,6 +583,11 @@ $ink: #33291d;
   font-weight: 800;
   color: $color-text;
   box-shadow: 0 4px 14px rgb(18 48 28 / 10%);
+
+  @include landscape-compact {
+    padding: 5px 16px;
+    font-size: 14px;
+  }
 }
 
 .chat__steps {
@@ -577,12 +600,22 @@ $ink: #33291d;
   backdrop-filter: blur(12px);
   box-shadow: 0 4px 14px rgb(18 48 28 / 10%);
 
+  @include landscape-compact {
+    gap: 5px;
+    padding: 8px 11px;
+  }
+
   li {
     width: 18px;
     height: 5px;
     border-radius: 999px;
     background: rgb(12 57 38 / 18%);
     transition: background-color 0.3s ease;
+
+    @include landscape-compact {
+      width: 14px;
+      height: 4px;
+    }
   }
 
   .chat__step--on {
@@ -622,6 +655,13 @@ $ink: #33291d;
   backdrop-filter: blur(18px) saturate(1.15);
   border: 2px solid rgb(255 255 255 / 95%);
   box-shadow: 0 14px 38px rgb(28 42 24 / 18%);
+
+  @include landscape-compact {
+    margin-top: -18px;
+    width: min(640px, 100%);
+    padding: 14px 18px 12px;
+    border-radius: 20px;
+  }
 }
 
 .chat__name {
@@ -637,6 +677,13 @@ $ink: #33291d;
   color: #3a2a12;
   transform: rotate(-2deg);
   box-shadow: 0 4px 12px rgb(90 62 10 / 18%);
+
+  @include landscape-compact {
+    top: -15px;
+    left: 18px;
+    padding: 4px 14px;
+    font-size: 13px;
+  }
 }
 
 .chat__hint-chip {
@@ -660,6 +707,11 @@ $ink: #33291d;
   white-space: pre-line;
   word-break: keep-all;
   letter-spacing: -0.015em;
+
+  @include landscape-compact {
+    font-size: 15.5px;
+    line-height: 1.38;
+  }
 }
 
 .chat__done-sub {
@@ -691,12 +743,23 @@ $ink: #33291d;
     border-color: #c8dfd0;
     color: $color-text;
   }
+
+  @include landscape-compact {
+    margin-top: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+  }
 }
 
 .chat__choices {
   display: grid;
   gap: clamp(8px, 1dvh, 13px);
   margin-top: clamp(12px, 1.65dvh, 22px);
+
+  @include landscape-compact {
+    margin-top: 8px;
+    gap: 6px;
+  }
 }
 
 .chat__choice-item {
@@ -727,6 +790,13 @@ $ink: #33291d;
     transform 0.14s,
     box-shadow 0.2s;
   @include focus-ring;
+
+  @include landscape-compact {
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 16px;
+    font-size: 14px;
+  }
 
   svg {
     flex: none;
@@ -823,6 +893,11 @@ $ink: #33291d;
   display: grid;
   gap: 10px;
   margin-top: 18px;
+
+  @include landscape-compact {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 10px;
+  }
 }
 
 .chat__closing-button {
@@ -831,6 +906,11 @@ $ink: #33291d;
   font-size: clamp(16px, min(1.5vw, 2.05dvh), 21px);
   font-weight: 700;
   @include focus-ring;
+
+  @include landscape-compact {
+    height: 42px;
+    font-size: 14px;
+  }
 
   &--primary {
     background: $color-accent-strong;

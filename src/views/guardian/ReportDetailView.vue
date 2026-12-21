@@ -356,6 +356,11 @@ onMounted(load)
   @include desktop {
     padding: 44px 52px 68px;
   }
+
+  @include landscape-compact {
+    max-width: 960px;
+    padding: 16px 20px 28px;
+  }
 }
 
 .detail__topbar {
@@ -417,6 +422,10 @@ onMounted(load)
   @include tablet {
     padding: 32px;
   }
+
+  @include landscape-compact {
+    padding: 18px 20px;
+  }
 }
 
 .detail__notice {
@@ -464,6 +473,10 @@ onMounted(load)
   font-weight: 700;
   letter-spacing: -0.02em;
   color: #113322;
+
+  @include landscape-compact {
+    font-size: 19px;
+  }
 }
 
 .detail__alert-tag {
@@ -494,7 +507,7 @@ onMounted(load)
   border-radius: 12px;
   background: #f6faf7;
 
-  @include tablet {
+  @include guardian-rail {
     grid-template-columns: repeat(3, 1fr);
   }
 }
@@ -508,7 +521,7 @@ onMounted(load)
   & + & {
     border-top: 1px solid #e0ece3;
 
-    @include tablet {
+    @include guardian-rail {
       border-top: none;
       border-left: 1px solid #e0ece3;
     }
@@ -552,6 +565,10 @@ onMounted(load)
   padding: 24px 0;
   border-bottom: 1px solid #e0ece3;
 
+  @include landscape-compact {
+    padding: 16px 0;
+  }
+
   &--last {
     border-bottom: none;
     padding-bottom: 0;
@@ -582,7 +599,7 @@ onMounted(load)
   gap: 4px;
   padding: 10px 0;
 
-  @include tablet {
+  @include guardian-rail {
     flex-direction: row;
     align-items: baseline;
     justify-content: space-between;
@@ -599,7 +616,7 @@ onMounted(load)
   flex-direction: column;
   gap: 2px;
 
-  @include tablet {
+  @include guardian-rail {
     flex-direction: row;
     align-items: baseline;
     gap: 12px;
@@ -740,7 +757,7 @@ onMounted(load)
   flex-direction: column;
   gap: 14px;
 
-  @include tablet {
+  @include guardian-rail {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
@@ -772,7 +789,7 @@ onMounted(load)
   white-space: nowrap;
   @include focus-ring;
 
-  @include tablet {
+  @include guardian-rail {
     align-self: auto;
   }
 

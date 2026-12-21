@@ -143,6 +143,11 @@ onMounted(load)
   @include desktop {
     padding: 72px 62px 64px;
   }
+
+  @include landscape-compact {
+    max-width: 960px;
+    padding: 16px 20px 28px;
+  }
 }
 
 .alerts__title {
@@ -152,6 +157,10 @@ onMounted(load)
 
   @include tablet {
     font-size: 38px;
+  }
+
+  @include landscape-compact {
+    font-size: 24px;
   }
 }
 
@@ -165,6 +174,10 @@ onMounted(load)
   display: flex;
   gap: 6px;
   margin-top: 22px;
+
+  @include landscape-compact {
+    margin-top: 14px;
+  }
 }
 
 .alerts__filter {
@@ -187,6 +200,11 @@ onMounted(load)
   flex-direction: column;
   gap: 14px;
   margin-top: 24px;
+
+  @include landscape-compact {
+    margin-top: 14px;
+    gap: 10px;
+  }
 }
 
 .alerts__card {
@@ -195,6 +213,10 @@ onMounted(load)
   align-items: center;
   gap: 16px;
   padding: 18px 20px;
+
+  @include landscape-compact {
+    padding: 13px 16px;
+  }
 
   &.is-checked {
     opacity: 0.72;
