@@ -11,7 +11,6 @@ import {
   Map as MapIcon,
   MessageCircle,
   Moon,
-  RotateCcw,
   Snowflake,
   Sun,
   Sunset,
@@ -148,15 +147,6 @@ onUnmounted(() => {
       </div>
 
       <div v-if="stage.ready.value" class="village-hud__actions">
-        <button
-          type="button"
-          class="village-hud__icon-button"
-          aria-label="시점 처음으로"
-          aria-keyshortcuts="R"
-          @click="stage.resetView"
-        >
-          <RotateCcw :size="20" aria-hidden="true" />
-        </button>
         <button
           type="button"
           class="village-hud__pill"
