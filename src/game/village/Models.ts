@@ -177,7 +177,7 @@ function lanternGlow(slots: Slot[]) {
         offset=position.xy*2.;
         center.xy+=offset*.68;
         center.z+=.19;
-        gl_FragColor=vec4(light*(1.-smoothstep(.5,1.,r)),1.);
+        gl_Position=projectionMatrix*center;
       }`,
     fragmentShader: `
       uniform float uStrength;
