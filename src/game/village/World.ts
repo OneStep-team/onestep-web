@@ -154,6 +154,7 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   }
 
   function paint(view: THREE.Camera) {
+    npcs.face(view.position)
     sight.value = mode === 'walk' ? walk.sightDistance.value : 0
     // 그림자 지도를 다시 그리는 프레임은 모든 모델이 보여야 한다
     if (visibility && !renderer.shadowMap.needsUpdate) {
@@ -215,7 +216,7 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   const environment = createEnvironment(map, surfaces.get('river')!.material, () => {
     const t = performance.now() / 1000
     // 이동과 카메라 조작은 이미 바로 그리므로 겹치지 않게 한다
-    npcs.animate(t)
+    npcs.animate(t, walk.player.position)
     if (mode === 'dialogue' && dialogueMotionReady && motionEnabled) {
       forwardTmp.subVectors(dialogueLook, dialogueEye).normalize()
       driftRight.crossVectors(forwardTmp, upAxis).normalize()
@@ -360,6 +361,9 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
     const fallback = DEFAULT_NPC_FRONT_DIR[modelKey] ?? [0, 1]
     const usePreset = !!options?.instant || flatDist > 8 || flatDist < 0.05
     if (usePreset) {
+      // 정해 둔 자리는 NPC 의 원래 자리 기준이라, 돌아다니던 NPC 를 먼저 돌려보낸다
+      npcs.goHome(modelKey)
+      npcs.positionOf(modelKey, npcPos)
       dx = fallback[0]
       dz = fallback[1]
       const len = Math.hypot(dx, dz) || 1

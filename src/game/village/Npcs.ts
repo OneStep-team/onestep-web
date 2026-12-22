@@ -9,9 +9,11 @@ import { characterTint } from './Daylight'
 import { CHARACTER_HEIGHT } from './PlayerSprite'
 import { metresPerUnit, unit } from './Terrain'
 import { surface } from './Village'
+import { createWanderer } from './Wander'
 
 /*
- * 마을 NPC. 앞모습 그림 한 장을 늘 카메라 쪽으로 세워 두고, 숨 쉬듯 살짝 움직인다.
+ * 마을 NPC. 앞모습 그림 한 장을 세워 두고 바라보는 방향으로 몸을 돌리며, 숨 쉬듯 살짝 움직인다.
+ * 모두 자기 자리 주변을 돌아다니고, 대화할 수 있는 NPC 는 더 좁게 움직인다 (Wander.ts).
  * 서버의 장소 목록(GET /api/game/places)과는 modelKey(npc_minsu 등)로 이어진다.
  */
 export interface NpcDefinition {
@@ -19,7 +21,7 @@ export interface NpcDefinition {
   modelKey: string
   /** 서버에서 이름을 받기 전에 쓰는 이름 */
   name: string
-  /** 마을 지도 단위 좌표 [x, z] */
+  /** 돌아다니는 중심. 마을 지도 단위 좌표 [x, z] */
   position: [x: number, z: number]
   image: string
 }
@@ -84,10 +86,23 @@ const ACTORS = [
 /** 이 거리(m) 안에 들어오면 대화할 수 있다 */
 export const TALK_DISTANCE = 3
 
+/** 자기 자리에서 돌아다니는 최대 거리 (m) */
+const NPC_ROAM = 0.8
+const VILLAGER_ROAM = 1.8
+/** 주민은 주인공이 이만큼 (m) 다가오면 멈춘다 */
+const VILLAGER_STOP = 1.5
+
+/**
+ * 카메라 정면에서 몸을 돌리는 최대 각.
+ * shortcut: 앞모습 그림뿐이라 뒤에서 봐도 얼굴이 보인다, 3D 모델로 바꾸면 facing 을 그대로 쓴다
+ */
+const MAX_TURN = T.MathUtils.degToRad(55)
+
 export function createNpcs(collision: Collision, onReady: () => void) {
   const group = new T.Group()
   group.name = 'NPCs'
   const loader = new T.TextureLoader()
+  const geometry = new T.PlaneGeometry().translate(0, 0.5, 0)
   const actors = ACTORS.map((npc, i) => {
     const texture = loader.load(npc.image, (loaded) => {
       // 그림 비율대로 폭을 맞춘다 (키는 주인공과 같다)
@@ -96,15 +111,14 @@ export function createNpcs(collision: Collision, onReady: () => void) {
       onReady()
     })
     texture.colorSpace = T.SRGBColorSpace
-    const material = new T.SpriteMaterial({
+    const material = new T.MeshBasicMaterial({
       map: texture,
       transparent: npc.modelKey !== null,
       alphaTest: 0.08,
       toneMapped: false,
       fog: true,
     })
-    const sprite = new T.Sprite(material)
-    sprite.center.set(0.5, 0)
+    const sprite = new T.Mesh(geometry, material)
     sprite.scale.set(CHARACTER_HEIGHT * 0.66, CHARACTER_HEIGHT, 1)
     const holder = new T.Group()
     holder.scale.setScalar(unit)
@@ -112,27 +126,59 @@ export function createNpcs(collision: Collision, onReady: () => void) {
     holder.position.set(x, surface(x, z), z)
     holder.add(sprite)
     group.add(holder)
-    collision.circle(x, z, 0.3 * unit)
+    const [frontX, frontZ] = DEFAULT_NPC_FRONT_DIR[npc.modelKey ?? ''] ?? [0, 1]
+    // 대화 NPC 는 말을 걸 수 있는 동안 멈춰 있어야 대화 카메라가 어긋나지 않는다
+    const wanderer = npc.modelKey
+      ? createWanderer(npc.position, collision, NPC_ROAM, TALK_DISTANCE)
+      : createWanderer(npc.position, collision, VILLAGER_ROAM, VILLAGER_STOP)
+    wanderer.heading = Math.atan2(frontX, frontZ)
     return {
       modelKey: npc.modelKey,
-      position: npc.position,
       holder,
       sprite,
       texture,
       material,
       phase: i * 1.7,
+      wanderer,
+      /** 바라보는 각 (0 이면 +Z) */
+      facing: wanderer.heading,
+      /** 이번에 걷기 시작한 뒤 걸은 거리 (m) */
+      stride: 0,
     }
   })
 
   const head = new T.Vector3()
+  let last = 0
   return {
     group,
-    /** 숨쉬기 움직임 (초 단위 시간) */
-    animate(seconds: number) {
+    /** 숨쉬기와 주민 걷기 (초 단위 시간, 주인공의 지도 단위 좌표) */
+    animate(seconds: number, player: T.Vector3) {
+      // 화면을 떠났다 돌아와도 한 번에 멀리 가지 않게 한다
+      const dt = Math.min(0.1, seconds - last)
+      last = seconds
       for (const actor of actors) {
         const breath = Math.sin(seconds * 2.1 + actor.phase)
         actor.sprite.position.y = 0.012 * (breath + 1)
         actor.sprite.scale.y = CHARACTER_HEIGHT * (1 + 0.012 * breath)
+        const { wanderer } = actor
+        const metres = wanderer.update(dt, player)
+        actor.stride = wanderer.walking ? actor.stride + metres : 0
+        // 걷는 그림이 없어서 주인공처럼 통통 튀는 것으로 걸음을 보여 준다
+        actor.sprite.position.y += 0.035 * Math.abs(Math.sin(actor.stride * 2.6 * Math.PI))
+        actor.holder.position.set(wanderer.x, wanderer.y, wanderer.z)
+        // 가까운 쪽으로 부드럽게 돌아선다
+        const turn = wanderer.heading - actor.facing
+        actor.facing += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 8)
+      }
+    },
+    /** 그리기 직전에 카메라에서 본 몸 방향을 맞춘다 (카메라는 월드 좌표, m) */
+    face(camera: T.Vector3) {
+      for (const { holder, sprite, facing } of actors) {
+        const toCamera = Math.atan2(
+          camera.x - holder.position.x * metresPerUnit,
+          camera.z - holder.position.z * metresPerUnit,
+        )
+        sprite.rotation.y = toCamera + MAX_TURN * Math.sin(facing - toCamera)
       }
     },
     /** NPC 머리 위 점 (월드 좌표, m). 이름표 위치를 잡을 때 쓴다 */
@@ -141,10 +187,9 @@ export function createNpcs(collision: Collision, onReady: () => void) {
       if (!actor) {
         return null
       }
-      const [x, z] = actor.position
-      return target
-        .set(x, actor.holder.position.y + CHARACTER_HEIGHT * unit + 0.1 * unit, z)
-        .multiplyScalar(metresPerUnit)
+      target.copy(actor.holder.position)
+      target.y += (CHARACTER_HEIGHT + 0.1) * unit
+      return target.multiplyScalar(metresPerUnit)
     },
     /** NPC 발밑 월드 좌표 (m). 1인칭 대화 카메라 기준점으로 쓴다 */
     positionOf(modelKey: string, target = new T.Vector3()) {
@@ -152,8 +197,15 @@ export function createNpcs(collision: Collision, onReady: () => void) {
       if (!actor) {
         return null
       }
-      const [x, z] = actor.position
-      return target.set(x, actor.holder.position.y, z).multiplyScalar(metresPerUnit)
+      return target.copy(actor.holder.position).multiplyScalar(metresPerUnit)
+    },
+    /** NPC 를 원래 자리로 되돌린다 */
+    goHome(modelKey: string) {
+      const actor = actors.find((item) => item.modelKey === modelKey)
+      if (actor) {
+        actor.wanderer.goHome()
+        actor.holder.position.set(actor.wanderer.x, actor.wanderer.y, actor.wanderer.z)
+      }
     },
     /** 대화 진입·종료 시 3D NPC 스프라이트만 부드럽게 숨기거나 되돌린다 */
     setOpacity(modelKey: string, opacity: number) {
@@ -175,12 +227,13 @@ export function createNpcs(collision: Collision, onReady: () => void) {
     },
     /** 주인공(지도 단위 좌표)과 각 NPC 사이 거리 (m) */
     distances(player: T.Vector3) {
-      return NPCS.map(({ position }) => {
-        const [x, z] = position
+      return NPCS.map((_, i) => {
+        const { x, z } = actors[i]!.holder.position
         return Math.hypot(player.x - x, player.z - z) * metresPerUnit
       })
     },
     dispose() {
+      geometry.dispose()
       for (const actor of actors) {
         actor.texture.dispose()
         actor.material.dispose()
