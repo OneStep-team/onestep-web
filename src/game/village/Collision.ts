@@ -40,11 +40,14 @@ type Obstacle = {
   r: number
   kind: Kind
 }
+/** 움직이는 캐릭터의 충돌 원 (지금 위치를 그때그때 읽는다) */
+type Mover = { x: number; z: number; r: number }
 const half = SIZE / 2
 const bucket = (v: number) => Math.floor((v + half) / 2)
 const key = (x: number, z: number) => x + z * (SIZE + 2)
 
 export class Collision {
+  readonly movers: Mover[] = []
   private cells = new Map<number, Obstacle[]>()
   private scale = 1
   private pose: Pose = [0, 0, 0]
@@ -118,14 +121,22 @@ export class Collision {
     }
   }
 
-  blocked(x: number, z: number) {
-    return this.contact(x, z) !== null
+  /** self: 움직이는 캐릭터 자신 (자기 충돌 원에는 막히지 않는다) */
+  blocked(x: number, z: number, self?: Mover) {
+    return this.contact(x, z, self) !== null
   }
 
   // Return the outward normal of the first intersected obstacle.
-  private contact(x: number, z: number): Point | null {
+  private contact(x: number, z: number, self?: Mover): Point | null {
     if (Math.abs(x) > half - radius) return [-Math.sign(x), 0]
     if (Math.abs(z) > half - radius) return [0, -Math.sign(z)]
+    for (const mover of this.movers) {
+      if (mover === self) continue
+      const dx = x - mover.x,
+        dz = z - mover.z
+      const len = Math.hypot(dx, dz)
+      if (len < radius + mover.r) return len ? [dx / len, dz / len] : [0, 0]
+    }
     const list = this.cells.get(key(bucket(x), bucket(z)))
     if (!list) return null
     for (const o of list) {
@@ -159,14 +170,14 @@ export class Collision {
   }
 
   // Limit each substep and remove the component directed into a wall.
-  move(pos: { x: number; z: number }, dx: number, dz: number) {
+  move(pos: { x: number; z: number }, dx: number, dz: number, self?: Mover) {
     const n = Math.ceil(Math.hypot(dx, dz) / 0.06)
     if (!n) return
     dx /= n
     dz /= n
     for (let i = 0; i < n; i++) {
       const { x, z } = pos
-      const normal = this.contact(x + dx, z + dz)
+      const normal = this.contact(x + dx, z + dz, self)
       if (!normal) {
         pos.x += dx
         pos.z += dz
@@ -176,7 +187,7 @@ export class Collision {
       const inward = dx * nx + dz * nz
       const u = x + dx - inward * nx,
         v = z + dz - inward * nz
-      if (!this.blocked(u, v)) {
+      if (!this.blocked(u, v, self)) {
         pos.x = u
         pos.z = v
       }
