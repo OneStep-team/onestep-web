@@ -210,6 +210,8 @@ export function createNpcs(collision: Collision, onReady: () => void) {
       material,
       phase: i * 1.7,
       wanderer,
+      /** 돌아보고 손을 흔들기 시작하는 거리 (m) */
+      greet: npc.modelKey ? TALK_DISTANCE : VILLAGER_STOP,
       /** 바라보는 각 (0 이면 +Z) */
       facing: wanderer.heading,
       /** 이번에 걷기 시작한 뒤 걸은 거리 (m) */
@@ -263,10 +265,10 @@ export function createNpcs(collision: Collision, onReady: () => void) {
         // 가까운 쪽으로 부드럽게 돌아선다
         let heading = wanderer.heading
         if (actor.model) {
-          // 주인공이 다가오면 돌아보고 손을 흔든다
+          // 주인공이 다가오면 돌아보고 손을 흔든다 (대화 NPC 는 대화 버튼이 뜨는 거리부터)
           const dx = player.x - wanderer.x
           const dz = player.z - wanderer.z
-          const near = Math.hypot(dx, dz) < VILLAGER_STOP * unit
+          const near = Math.hypot(dx, dz) < actor.greet * unit
           if (near) {
             heading = Math.atan2(dx, dz)
           }
