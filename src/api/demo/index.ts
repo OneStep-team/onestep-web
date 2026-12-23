@@ -86,7 +86,7 @@ function startSession(body: GameStartRequest): GameStartResponse {
     commLevel: data.me.child.commLevel,
     turn: first.turn,
     timings: {
-      dialogueTransitionDelayMs: 4500,
+      dialogueTransitionDelayMs: 2500,
       vadSilenceEndMs: 3500,
       noResponseThresholdMs: 12000,
       preSpeechBufferMs: 2000,
@@ -97,7 +97,7 @@ function startSession(body: GameStartRequest): GameStartResponse {
 }
 
 const DEMO_TIMINGS = {
-  dialogueTransitionDelayMs: 4500,
+  dialogueTransitionDelayMs: 2500,
   vadSilenceEndMs: 3500,
   noResponseThresholdMs: 12000,
   preSpeechBufferMs: 2000,
@@ -141,7 +141,7 @@ function answer(id: string, body: GameAnswerRequest): GameAnswerResponse {
       result: 'CORRECT',
       npcReaction: current.praise,
       nextTurn: script[session.turnNo - 1]?.turn,
-      transitionDelayMs: 4500,
+      transitionDelayMs: 2500,
     }
   }
   session.wrongCount += 1

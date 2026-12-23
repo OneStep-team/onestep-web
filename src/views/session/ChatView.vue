@@ -225,7 +225,7 @@ async function choose(choice: GameChoice) {
       triggerMotion(isEmpathyTurn ? 'correct-final' : 'correct')
 
       const delayMs =
-        result.transitionDelayMs ?? session.value?.timings.dialogueTransitionDelayMs ?? 4000
+        result.transitionDelayMs ?? session.value?.timings.dialogueTransitionDelayMs ?? 2500
       transitionDelayMs.value = delayMs
       transitionBarActive.value = false
       revealRaf = window.requestAnimationFrame(() => {
