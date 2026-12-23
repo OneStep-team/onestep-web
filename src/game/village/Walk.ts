@@ -109,7 +109,8 @@ export function createWalk(
     const dz = -input.x * Math.sin(yaw) + input.y * Math.cos(yaw)
     const before = moved.copy(player.position)
     collision.move(player.position, dx * dt * unit, dz * dt * unit)
-    sprite.step(Math.hypot(player.position.x - before.x, player.position.z - before.z) / unit)
+    const metres = Math.hypot(player.position.x - before.x, player.position.z - before.z) / unit
+    sprite.step(metres, dt)
     player.position.y = surface(player.position.x, player.position.z)
     player.rotation.y = Math.atan2(-dx, -dz)
     updateCamera()
@@ -139,6 +140,7 @@ export function createWalk(
     stick.style.removeProperty('--y')
   }
   function stop() {
+    if (frame) sprite.step(0)
     cancelAnimationFrame(frame)
     frame = 0
     keys.clear()
@@ -228,6 +230,8 @@ export function createWalk(
     player,
     reset,
     sightDistance,
+    /** 서 있는 동안의 숨쉬기 (초 단위 시간) */
+    animate: sprite.animate,
     resize(width: number, height: number) {
       viewWidth = width
       viewHeight = height

@@ -4,7 +4,7 @@ import jiyuUrl from '@/assets/images/character/npc-jiyu.webp'
 import minsuUrl from '@/assets/images/character/npc-minsu.webp'
 
 import type { TimeOfDay, WeatherType } from '@/types/game'
-import { characterUrl, createLoader } from './Assets'
+import { loadCharacter, type Character } from './Character'
 import type { Collision } from './Collision'
 import { characterTint, playerShade } from './Daylight'
 import { disposeMesh } from './Models'
@@ -99,71 +99,6 @@ const VILLAGER_STOP = 1.5
  */
 const MAX_TURN = T.MathUtils.degToRad(55)
 
-type Clip = 'Idle' | 'Walk' | 'Wave'
-
-/** GLB 캐릭터를 불러온다. 정면이 +Z, 원점이 발밑, 키가 1.3m 라서 크기와 방향을 바꾸지 않고 쓴다 */
-async function loadCharacter(key: string) {
-  const { scene, animations } = await (await createLoader()).loadAsync(characterUrl(key))
-  const mixer = new T.AnimationMixer(scene)
-  const actions = new Map(animations.map((clip) => [clip.name, mixer.clipAction(clip)]))
-  const materials: T.MeshStandardMaterial[] = []
-  scene.traverse((object) => {
-    if (object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial) {
-      // 부위별 거칠기(roughnessMap)는 살려 머리·신발·눈에만 은은한 윤기가 돌게 한다
-      const { map, roughnessMap } = object.material
-      object.material.dispose()
-      object.material = new T.MeshStandardMaterial({
-        map,
-        emissiveMap: map,
-        roughnessMap,
-        envMapIntensity: 0,
-        toneMapped: false,
-      })
-      materials.push(object.material)
-    }
-  })
-  let current: T.AnimationAction | undefined
-  return {
-    scene,
-    mixer,
-    /**
-     * 그림 주민과 밝기·색조를 맞춘다. 대부분은 텍스처 색 그대로 내고 (emissive),
-     * 나머지만 마을 조명을 받아 해를 등져도 까맣게 되지 않는다
-     */
-    tint(color: T.Color) {
-      for (const material of materials) {
-        material.emissive.copy(color).multiplyScalar(0.84)
-        material.color.copy(color).multiplyScalar(0.12)
-      }
-    },
-    /** 대화 화면으로 들어가고 나올 때 서서히 숨기거나 되돌린다 */
-    fade(opacity: number) {
-      scene.visible = opacity > 0.01
-      for (const material of materials) {
-        // 다 보일 때는 불투명으로 그려 앞뒤 면이 뒤집혀 보이지 않게 한다
-        const transparent = opacity < 0.99
-        if (material.transparent !== transparent) {
-          material.transparent = transparent
-          material.needsUpdate = true
-        }
-        material.opacity = opacity
-      }
-    },
-    /** 다른 동작으로 부드럽게 넘어간다 */
-    play(name: Clip) {
-      const next = actions.get(name)
-      if (!next || next === current) {
-        return
-      }
-      next.reset().play()
-      if (current) {
-        next.crossFadeFrom(current, 0.25, false)
-      }
-      current = next
-    },
-  }
-}
-
 export function createNpcs(collision: Collision, onReady: () => void) {
   const group = new T.Group()
   group.name = 'NPCs'
@@ -203,13 +138,15 @@ export function createNpcs(collision: Collision, onReady: () => void) {
     const actor = {
       modelKey: npc.modelKey,
       /** 3D 모델. 받기 전이나 실패했을 때는 null 이고 그림이 대신 보인다 */
-      model: null as Awaited<ReturnType<typeof loadCharacter>> | null,
+      model: null as Character | null,
       holder,
       sprite,
       texture,
       material,
       phase: i * 1.7,
       wanderer,
+      /** 돌아보고 손을 흔들기 시작하는 거리 (m) */
+      greet: npc.modelKey ? TALK_DISTANCE : VILLAGER_STOP,
       /** 바라보는 각 (0 이면 +Z) */
       facing: wanderer.heading,
       /** 이번에 걷기 시작한 뒤 걸은 거리 (m) */
@@ -263,10 +200,10 @@ export function createNpcs(collision: Collision, onReady: () => void) {
         // 가까운 쪽으로 부드럽게 돌아선다
         let heading = wanderer.heading
         if (actor.model) {
-          // 주인공이 다가오면 돌아보고 손을 흔든다
+          // 주인공이 다가오면 돌아보고 손을 흔든다 (대화 NPC 는 대화 버튼이 뜨는 거리부터)
           const dx = player.x - wanderer.x
           const dz = player.z - wanderer.z
-          const near = Math.hypot(dx, dz) < VILLAGER_STOP * unit
+          const near = Math.hypot(dx, dz) < actor.greet * unit
           if (near) {
             heading = Math.atan2(dx, dz)
           }
