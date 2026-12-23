@@ -234,6 +234,7 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
     const t = performance.now() / 1000
     // 이동과 카메라 조작은 이미 바로 그리므로 겹치지 않게 한다
     npcs.animate(t, walk.player.position)
+    walk.animate(t)
     if (mode === 'dialogue' && dialogueMotionReady && motionEnabled) {
       forwardTmp.subVectors(dialogueLook, dialogueEye).normalize()
       driftRight.crossVectors(forwardTmp, upAxis).normalize()
