@@ -40,6 +40,9 @@ export interface NpcScreenState {
 
 export { NPCS }
 
+/** 지도에서 처음 크기보다 얼마나 더 멀리 볼 수 있는지 */
+const MIN_RELATIVE_ZOOM = 0.8
+
 export interface WorldOptions {
   canvas: HTMLCanvasElement
   /** 화면 조이스틱 (터치 이동) */
@@ -54,9 +57,6 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new THREE.Scene()
   const { terrain, ground } = createTerrain()
-  // 섬 옆벽·밑동. 흙 무늬를 받으면 다시 그린다
-  const island = createIsland(() => render())
-  terrain.add(island.island)
   const sky = createClouds()
   const lights = villageLight(scene, renderer)
   const { sun, haze } = lights
@@ -75,6 +75,8 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   let currentTimeOfDay: TimeOfDay = 'DAY'
   const { village, collision, slots, fallback, surfaces } = createVillage()
   const disposeSurfaces = finishTerrain(ground, surfaces)
+  const island = createIsland(ground)
+  terrain.add(island.island)
   const contacts = contactMap(slots, ground, surfaces)
   const map = new THREE.Group()
   map.scale.setScalar(metresPerUnit)
@@ -83,7 +85,7 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   map.add(npcs.group)
   scene.add(map)
 
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 900)
   const controls = new OrbitControls(camera, canvas)
   let walking = true
   let mode: 'walk' | 'map' | 'dialogue' = 'walk'
@@ -106,8 +108,8 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   const playerWorldTmp = new THREE.Vector3()
 
   controls.enabled = false
-  controls.maxPolarAngle = Math.PI * 0.46
-  controls.minZoom = 0.6
+  // 너무 눕히면 바다 끝이 보이므로 비스듬히 내려다보는 각도까지만 허용한다
+  controls.maxPolarAngle = Math.PI * 0.33
   controls.maxZoom = 26
   controls.screenSpacePanning = false
   controls.zoomToCursor = true
@@ -154,7 +156,8 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   }
 
   function paint(view: THREE.Camera) {
-    npcs.face(view.position)
+    npcs.face(view.position, mode === 'map')
+    sky.clouds.visible = mode !== 'map'
     sight.value = mode === 'walk' ? walk.sightDistance.value : 0
     // 그림자 지도를 다시 그리는 프레임은 모든 모델이 보여야 한다
     if (visibility && !renderer.shadowMap.needsUpdate) {
@@ -177,13 +180,26 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
 
   // 화면을 돌리거나 크기를 바꿔도 사용자가 조절한 상대 확대 비율을 유지한다
   function fittedZoom() {
-    // 비스듬히 내려다본 섬(마을 + 아래 흙덩이)은 세로가 가로보다 조금 길다
-    return Math.min(camera.right * 2 * 0.9, camera.top * 2 * 0.86) / MAP_METRES
+    // 비스듬히 내려다본 섬(마을 + 둘레 해안)이 바다를 조금 남기고 화면에 꽉 찬다
+    return Math.min((camera.right * 2) / 1.36, (camera.top * 2) / 1.24) / MAP_METRES
+  }
+
+  /** 지도를 끌어도 섬이 화면 밖으로 사라지지 않게 한다 */
+  function moveOverview() {
+    const { target } = controls
+    const reach = 26 * metresPerUnit
+    const x = THREE.MathUtils.clamp(target.x, -reach, reach)
+    const z = THREE.MathUtils.clamp(target.z, -reach, reach)
+    camera.position.x += x - target.x
+    camera.position.z += z - target.z
+    target.x = x
+    target.z = z
+    render()
   }
 
   function resetOverview() {
-    controls.target.set(0, -10 * metresPerUnit, 0)
-    camera.position.set(0, 64 * metresPerUnit, 128 * metresPerUnit)
+    controls.target.set(0, 0, 0)
+    camera.position.set(0, 150 * metresPerUnit, 124.5 * metresPerUnit)
     camera.zoom = fittedZoom()
     camera.updateProjectionMatrix()
     controls.update()
@@ -195,12 +211,13 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
     if (!w || !h) {
       return
     }
-    const relativeZoom = camera.zoom / fittedZoom()
+    const relativeZoom = camera.zoom / (controls.minZoom / MIN_RELATIVE_ZOOM)
     const units = MAP_METRES / Math.min(w * 0.88, Math.max(h * 0.5, h - 175))
     camera.right = (w * units) / 2
     camera.left = -camera.right
     camera.top = (h * units) / 2
     camera.bottom = -camera.top
+    controls.minZoom = fittedZoom() * MIN_RELATIVE_ZOOM
     camera.zoom = THREE.MathUtils.clamp(
       relativeZoom * fittedZoom(),
       controls.minZoom,
@@ -245,7 +262,7 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
   resize()
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
-  controls.addEventListener('change', render)
+  controls.addEventListener('change', moveOverview)
 
   let disposed = false
   let loaded = new Map<Model, THREE.Object3D>()
@@ -642,7 +659,7 @@ export function createWorld({ canvas, stick, onAssetLoaded, onNpcs }: WorldOptio
       })
       walk.dispose()
       observer.disconnect()
-      controls.removeEventListener('change', render)
+      controls.removeEventListener('change', moveOverview)
       controls.dispose()
       sun.shadow.dispose()
       scene.traverse((object) => {

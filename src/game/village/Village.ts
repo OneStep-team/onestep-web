@@ -20,6 +20,7 @@ import {
   playground,
 } from './Terraces'
 import { SIZE, unit } from './Terrain'
+import { coastHeight, onPassage, seaGeometry, seaLevel, shoreWidth } from './Coastline'
 import { Collision, bridges, bridgeSize, bridgeScale, deck, local } from './Collision'
 import type { Finish } from './Surfaces'
 import type { Model, Slot } from './Models'
@@ -34,6 +35,8 @@ const pathTint = 0xf1c994,
   water = 0x73b7ea,
   wood = 0x965735,
   oak = 0xd6985b
+/** 섬을 둘러싼 바다. 물 셰이더가 물가까지의 거리(channel.x)로 색을 정한다 */
+const OPEN_SEA = 0x579ed6
 const cream = 0xffeac0,
   roof = 0xd76643,
   stone = 0xe6d8ca,
@@ -92,6 +95,7 @@ export function createVillage() {
     [sand, 'soil'],
     [water, 'river'],
     [0x589fd7, 'river'],
+    [OPEN_SEA, 'river'],
     [0x86d7db, 'river'],
     [0x87cce8, 'river'],
     [0xfffcdf, 'river'],
@@ -160,9 +164,10 @@ export function createVillage() {
     if (finish) finishes.set(g, finish)
     if (finish === 'river') {
       const current = new T.BufferAttribute(new Float32Array(data.length), 3)
-      const sea = color === 0x589fd7 || color === 0x86d7db
+      const open = color === OPEN_SEA
+      const sea = open || color === 0x589fd7 || color === 0x86d7db
       const kind =
-        color === 0x87cce8 ? 2 : color === 0xfffcdf ? 3 : color === 0xe5fbff ? 4 : sea ? 1 : 0
+        color === 0x87cce8 ? 2 : color === 0xfffcdf ? 3 : color === 0xe5fbff ? 4 : open ? 1.3 : sea ? 1 : 0
       const angle = rad(falls[2])
       for (let i = 0; i < current.count; i++) {
         current.setXYZ(i, sea ? 0.17 : Math.sin(angle), sea ? 0.38 : Math.cos(angle), kind)
@@ -375,7 +380,6 @@ export function createVillage() {
   )
   collision.circle(-5.65, -9.65, 1.78)
   strip(river, 3.45, water, waterLevel)
-  box(water, 15, -1.08, edge + 0.012, 3.35, 0.84, 0.06)
   function slab(points: Point[], bottom: number, top: number, color: number) {
     const shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, -z)))
     const rim = palette.get(color) === 'grass' ? 0.055 : 0
@@ -398,8 +402,8 @@ export function createVillage() {
       collision.box(x + ((u - x) * k) / 12, -edge + depth / 2, 0.37, depth)
     }
   }
-  const seaLevel = waterLevel + 0.036
   slab([...coast, [-26, -26]], seaLevel - 0.04, seaLevel, 0x589fd7)
+  add(seaGeometry(), OPEN_SEA, 0, 0, 0)
   strip(coast, 1.45, 0x86d7db, seaLevel + 0.008)
   strip(
     coast.map(([x, z]) => [x + 0.18, z + 0.52]),
@@ -1169,6 +1173,26 @@ export function createVillage() {
   meadow.forEach(([x, z], i) =>
     slot(at(wildflowers, i % 4), x, terraceHeight(x, z), z, i * 2.4, 0.72 + 0.17 * Math.sin(i)),
   )
+  // 마을 경계를 따라 바깥 풀밭에 나무와 덤불을 심는다. 걸을 수 있는 곳의 끝을 알려 주기도 한다
+  for (let i = 0; i < 120; i++) {
+    const along = (i / 120) * SIZE * 4
+    const side = Math.floor(along / SIZE)
+    const t = (along % SIZE) - edge
+    const out = 0.7 + 3.4 * ((i * 0.618) % 1) ** 1.4
+    const [x, z] = [
+      [t, edge + out],
+      [edge + out, -t],
+      [-t, -edge - out],
+      [-edge - out, t],
+    ][side] as Point
+    if (shoreWidth(x, z) * 0.52 < out || onPassage(x, z, 0.9)) continue
+    const names = ['apple_tree', 'foliage_06', 'foliage_12', 'orange_tree', 'foliage_08', 'pine'] as const
+    const name = at(names, (i * 5 + Math.floor(i / 7)) % names.length)
+    const tree = !name.startsWith('foliage')
+    // 마을 안의 나무·덤불과 같은 크기 (나무는 m 기준이라 지도 단위로 바꾼다)
+    const size = (name === 'pine' ? 1.3 * unit : tree ? 1.18 * unit : 1.05) + 0.12 * Math.sin(i * 1.9)
+    slot(name, x, coastHeight(x, z) - 0.06, z, i * 2.1, size)
+  }
   function bake(geometry: T.BufferGeometry[]) {
     const mesh = new T.Mesh(
       mergeGeometries(geometry),

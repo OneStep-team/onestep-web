@@ -3,8 +3,8 @@ import * as T from 'three'
 import { SIZE } from './Terrain'
 
 /*
- * 섬 둘레에 떠 있는 뭉게구름. 그림 파일 없이 캔버스로 그린 한 장을 여러 번 쓴다.
- * 항상 카메라를 보는 스프라이트라서 걷기·지도 시점 모두에서 자연스럽다.
+ * 바다 위 하늘에 떠 있는 뭉게구름. 그림 파일 없이 캔버스로 그린 한 장을 여러 번 쓴다.
+ * 항상 카메라를 보는 스프라이트이고, 위에서 내려다보는 지도에서는 숨긴다.
  */
 function paintCloud() {
   const canvas = document.createElement('canvas')
@@ -61,11 +61,8 @@ export function createClouds() {
   for (let i = 0; i < count; i++) {
     // 고른 각도에 섞어 놓되, 매번 같은 자리에 둔다
     const angle = i * 2.39996
-    // 섬 앞쪽(카메라 쪽) 구름은 밑동 높이에만 둬서 마을을 가리지 않게 한다
-    const front = Math.sin(angle) > 0.2
-    const ring =
-      SIZE * (front ? 0.7 + (0.3 * ((i * 7) % 11)) / 11 : 1 + (0.5 * ((i * 7) % 11)) / 11)
-    const y = front ? -22 - ((i * 5) % 9) * 1.5 : -24 + ((i * 3) % 13) * 2.2
+    const ring = SIZE * (0.95 + (0.3 * ((i * 7) % 11)) / 11)
+    const y = 11 + ((i * 5) % 13) * 1.3
     const width = 15 + ((i * 13) % 7) * 2.6
     const cloud = new T.Sprite(material)
     cloud.position.set(Math.cos(angle) * ring, y, Math.sin(angle) * ring)
