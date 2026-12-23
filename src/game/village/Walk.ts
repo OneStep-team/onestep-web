@@ -218,6 +218,8 @@ export function createWalk(
       if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight)$/.test(e.code)) {
         keys.add(e.code)
         start()
+      } else if (e.code === 'KeyF') {
+        sprite.wave()
       }
     },
     options,

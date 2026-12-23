@@ -14,7 +14,7 @@ export async function loadCharacter(key: string) {
   scene.traverse((object) => {
     if (object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial) {
       // 부위별 거칠기(roughnessMap)는 살려 머리·신발·눈에만 은은한 윤기가 돌게 한다
-      const { map, roughnessMap } = object.material
+      const { map, roughnessMap, opacity, transparent } = object.material
       object.material.dispose()
       object.material = new T.MeshStandardMaterial({
         map,
@@ -22,7 +22,12 @@ export async function loadCharacter(key: string) {
         roughnessMap,
         envMapIntensity: 0,
         toneMapped: false,
+        // 안경알처럼 비치는 부분은 뒤의 얼굴이 보이게 그린다
+        opacity,
+        transparent,
+        depthWrite: !transparent,
       })
+      object.material.userData.opacity = opacity
       materials.push(object.material)
     }
   })
@@ -30,6 +35,8 @@ export async function loadCharacter(key: string) {
   return {
     scene,
     mixer,
+    /** 동작 한 번의 길이 (초). 없는 동작이면 0 */
+    duration: (name: Clip) => actions.get(name)?.getClip().duration ?? 0,
     /**
      * 그림 주민과 밝기·색조를 맞춘다. 대부분은 텍스처 색 그대로 내고 (emissive),
      * 나머지만 마을 조명을 받아 해를 등져도 까맣게 되지 않는다
@@ -45,12 +52,13 @@ export async function loadCharacter(key: string) {
       scene.visible = opacity > 0.01
       for (const material of materials) {
         // 다 보일 때는 불투명으로 그려 앞뒤 면이 뒤집혀 보이지 않게 한다
-        const transparent = opacity < 0.99
+        const base: number = material.userData.opacity
+        const transparent = opacity * base < 0.99
         if (material.transparent !== transparent) {
           material.transparent = transparent
           material.needsUpdate = true
         }
-        material.opacity = opacity
+        material.opacity = opacity * base
       }
     },
     /** 다른 동작으로 부드럽게 넘어간다 */

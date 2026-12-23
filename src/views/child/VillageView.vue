@@ -193,6 +193,7 @@ onUnmounted(() => {
       <span><kbd>WASD</kbd>·<kbd>방향키</kbd> 이동</span>
       <span><kbd>Shift</kbd> 달리기</span>
       <span><kbd>E</kbd> 대화</span>
+      <span><kbd>F</kbd> 손 흔들기</span>
       <span>드래그 회전 · 휠 확대</span>
     </p>
   </div>

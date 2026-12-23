@@ -73,6 +73,8 @@ const VILLAGERS: readonly (readonly [key: string, x: number, z: number])[] = [
   ['kid_bow', -10.54, 3.19],
   // 바닷가
   ['kid_vest', -17, -15.5],
+  // 남쪽 길 출발 지점 옆, 노란 조끼와 빨간 가방을 멘 아이
+  ['kid_backpack', 1, 15.5],
 ]
 
 /** 그리는 순서: 대화할 수 있는 NPC 가 먼저 온다 (headOf·distances 의 번호는 NPCS 와 같다) */
