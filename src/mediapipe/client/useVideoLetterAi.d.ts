@@ -42,6 +42,8 @@ export interface FrameMetrics {
   noFaceAlert?: boolean
   detectedEmotion?: ClientEmotion | null
   confidence?: number
+  /** 다듬은 감정별 점수 0~1 */
+  emotionScores?: Partial<Record<ClientEmotion, number>>
   isLookingAtNpc?: boolean
   isExpressionOk?: boolean
   expressionCue?: ExpressionCue
@@ -66,7 +68,6 @@ export interface HandsFreeOptions {
   liveCoachingCooldownMs?: number
   liveCoachingMaxPerTurn?: number
   liveCoachingVolume?: number
-  fallbackToSpeechSynthesis?: boolean
   onFrame?: ((metrics: FrameMetrics) => void) | null
   onVolume?: ((level: number) => void) | null
   onSpeechStarted?: (() => void) | null
@@ -82,13 +83,8 @@ export interface FeedbackClip {
   mimeType?: string
 }
 
-export interface PlayAudioOptions {
-  fallbackToSpeechSynthesis?: boolean
-}
-
 export interface SpeakFeedbackOptions {
   volume?: number
-  fallbackToSpeechSynthesis?: boolean
   force?: boolean
 }
 
@@ -107,7 +103,6 @@ export interface VideoLetterAi {
   playFeedbackAudioSequence(
     clips: FeedbackClip[] | FeedbackClip,
     volume?: number,
-    options?: PlayAudioOptions,
   ): Promise<void>
   setCoachingPack(clips: FeedbackClip[]): void
   speakFeedback(textOrCue: string, options?: SpeakFeedbackOptions): Promise<boolean>

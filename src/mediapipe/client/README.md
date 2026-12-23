@@ -43,7 +43,7 @@ FE(Vue 3) 레포의 `src/ai/`로 그대로 복사·연동하는 브라우저 전
      npcSide: 'LEFT',
      continuous: true,
      coachingPack, // GET /api/game/sessions/{sessionId}/coaching-pack 응답 (실시간 하단 피드백 음성 재생용)
-     liveVoiceCoaching: true, // 표정/얼굴 이탈 2초 유지 시 Typecast 코칭 음성 자동 재생 (없으면 ko-KR speechSynthesis 폴백)
+     liveVoiceCoaching: true, // 표정/얼굴 이탈 2초 유지 시 Typecast 코칭 음성 자동 재생 (음성이 없으면 재생하지 않음, 브라우저 내장 음성 미사용)
      onTurnStateChange: (state) => {
        // 'CALIBRATING' | 'LISTENING' | 'SPEAKING' | 'EVALUATING' | 'FEEDBACK' | 'ENDED'
      },

@@ -10,12 +10,13 @@
  */
 import { onBeforeUnmount, readonly, ref, shallowRef } from 'vue'
 
-import { finishSession, submitVideoLetter } from '@/api/game'
+import { finishSession, getCoachingPack, submitVideoLetter } from '@/api/game'
 import { isApiError } from '@/api/http'
 import type { CommLevel } from '@/types/member'
 import type { Emotion } from '@/types/topic'
 import type { FeedbackAudio, VideoLetterMetadata, VideoLetterResult } from '@/types/game'
 
+import { createLiveGuide, EMPTY_GUIDE, type LiveGuide } from './liveGuide'
 import { endingOf, type CallEnding } from './messages'
 import type {
   FrameMetrics,
@@ -29,6 +30,8 @@ import type { NpcSide } from './client/types.js'
 const FEEDBACK_VOLUME = 0.45
 /** 체험 모드: 카메라 없이 이 간격으로 말한 것처럼 제출한다 */
 const DEMO_ATTEMPT_MS = 4000
+/** 체험 모드: 표정·눈맞춤 표시를 예시로 움직이는 간격 */
+const DEMO_FRAME_MS = 100
 
 /** 체험 모드에서 보내는 측정값 (서버로 가지 않고 체험 응답이 돌아온다) */
 const DEMO_METRICS: TurnMetrics = {
@@ -103,8 +106,9 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
   const lastResult = shallowRef<VideoLetterResult | null>(null)
   const remainingChances = ref<number | null>(null)
   const ending = ref<CallEnding | null>(null)
-  /** 실시간 표정·눈맞춤. 참고용이며 "성공"으로 보여 주지 않는다 */
-  const liveFrame = shallowRef<FrameMetrics | null>(null)
+  /** 아이가 보고 따라 할 표정·눈맞춤 정도. 참고용이며 "성공"으로 보여 주지 않는다 */
+  const guide = shallowRef<LiveGuide>(EMPTY_GUIDE)
+  const liveGuide = createLiveGuide(() => options.targetEmotion)
   const volume = ref(0)
   /** 제출 실패 등 화면에 잠깐 보여 줄 안내 */
   const notice = ref('')
@@ -114,6 +118,17 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
   let finishRequested = false
   let disposed = false
   let demoTimer: number | undefined
+  let demoFrameTimer: number | undefined
+  let coachingPack: Promise<FeedbackAudio[]> | null = null
+
+  /**
+   * 통화 중 바로 들려줄 음성(친구 목소리의 표정 코칭, 안내 목소리의 얼굴 위치 안내)을 미리 받는다.
+   * 처음 만들 때 몇 초 걸리므로 준비 화면에서 부른다. 못 받으면 화면 글자로만 안내한다.
+   */
+  function prepareVoices() {
+    coachingPack ??= getCoachingPack(options.sessionId).catch(() => [])
+    return coachingPack
+  }
 
   function stopTracks() {
     stream?.getTracks().forEach((track) => track.stop())
@@ -165,6 +180,7 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     if (result.finished) {
       ending.value = endingOf(result)
       phase.value = 'finished'
+      window.clearInterval(demoFrameTimer)
       stopTracks()
       await requestFinish().catch(() => {
         notice.value = '연습 기록을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
@@ -190,6 +206,25 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     }
   }
 
+  function showFrame(frame: FrameMetrics) {
+    guide.value = liveGuide.update(frame, turnState.value, performance.now())
+  }
+
+  /** 체험 모드의 예시: 첫 시도에서는 표정이 조금 모자라고, 결과를 들은 뒤 정답 표정에 가까워진다 */
+  function playDemoFrames() {
+    let score = 0
+    demoFrameTimer = window.setInterval(() => {
+      score = Math.min(lastResult.value ? 0.7 : 0.2, score + 0.02)
+      showFrame({
+        faceDetected: true,
+        emotionScores: { [options.targetEmotion]: score },
+        isLookingAtNpc: true,
+        isExpressionOk: score >= 0.35,
+        expressionCue: 'NONE',
+      })
+    }, DEMO_FRAME_MS)
+  }
+
   /** 체험 모드: 카메라를 켜지 않고, 몇 초마다 말한 것처럼 제출해 화면 흐름을 보여 준다 */
   function startDemo() {
     phase.value = 'calling'
@@ -208,6 +243,7 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
       }, DEMO_ATTEMPT_MS)
     }
     tick()
+    playDemoFrames()
   }
 
   /** 카메라·마이크를 켜고 통화를 시작한다 */
@@ -250,6 +286,8 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     const audioTracks = stream.getAudioTracks()
     const audioOnlyStream = audioTracks.length > 0 ? new MediaStream(audioTracks) : null
     phase.value = 'calling'
+    const current = ai
+    void prepareVoices().then((clips) => current.setCoachingPack(clips))
     await ai.startHandsFreeSession({
       videoElement,
       audioStream: audioOnlyStream,
@@ -260,9 +298,7 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
       onTurnStateChange: (state) => {
         turnState.value = state
       },
-      onFrame: (metrics) => {
-        liveFrame.value = metrics
-      },
+      onFrame: showFrame,
       onVolume: (level) => {
         volume.value = level
       },
@@ -278,6 +314,7 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     }
     phase.value = 'stopped'
     window.clearTimeout(demoTimer)
+    window.clearInterval(demoFrameTimer)
     await ai?.stopCall().catch(() => undefined)
     stopTracks()
     await requestFinish()
@@ -287,6 +324,7 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
   function dispose() {
     disposed = true
     window.clearTimeout(demoTimer)
+    window.clearInterval(demoFrameTimer)
     void ai?.stopCall().catch(() => undefined)
     stopTracks()
   }
@@ -299,9 +337,10 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     lastResult,
     remainingChances: readonly(remainingChances),
     ending: readonly(ending),
-    liveFrame,
+    guide,
     volume: readonly(volume),
     notice: readonly(notice),
+    prepareVoices,
     start,
     startDemo,
     speak,
