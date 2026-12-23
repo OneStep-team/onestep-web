@@ -29,6 +29,8 @@ const CYCLE = [1, 0, 2, 0] as const
 const STEPS_PER_METRE = 2.6
 /** 3D 모델이 몸을 돌리는 빠르기 (클수록 빨리 돈다) */
 const TURN_SPEED = 14
+/** 손 흔들기가 끝나기 전에 서 있는 동작으로 넘어가기 시작하는 시간 (초) */
+const WAVE_BLEND = 0.25
 
 export function createPlayerSprite(onReady: () => void) {
   const texture = new T.TextureLoader().load(sheetUrl, onReady)
@@ -60,6 +62,8 @@ export function createPlayerSprite(onReady: () => void) {
   let heading = 0
   let facing: number | null = null
   let walking = false
+  /** 손 흔들기가 끝날 때까지 남은 시간 (초) */
+  let waving = 0
   let last = 0
   loadCharacter('player')
     .then((loaded) => {
@@ -134,15 +138,31 @@ export function createPlayerSprite(onReady: () => void) {
       const dt = Math.min(0.1, seconds - last)
       last = seconds
       if (!walking) {
+        if (waving > 0) {
+          waving -= dt
+          if (waving <= 0) {
+            model?.play('Idle')
+          }
+        }
         turn(dt)
         model?.mixer.update(dt)
+      }
+    },
+    /** 서 있을 때 손을 들어 한 번 흔든다. 걷기 시작하면 바로 멈추고, 흔드는 중에는 다시 시작하지 않는다 */
+    wave() {
+      if (model && !walking && waving <= 0) {
+        waving = model.duration('Wave') - WAVE_BLEND
+        model.play('Wave')
       }
     },
     /** dt 초 동안 걸은 거리(m)만큼 걸음을 넘긴다. 0 이면 서 있는 모습으로 돌아간다 */
     step(metres: number, dt = 0) {
       walking = metres > 0
+      if (walking) {
+        waving = 0
+      }
       if (model) {
-        model.play(walking ? 'Walk' : 'Idle')
+        model.play(walking ? 'Walk' : waving > 0 ? 'Wave' : 'Idle')
         turn(dt)
         // 빨리 움직일수록 발을 빨리 구른다 (걷기 3m/s, 달리기 5m/s)
         model.mixer.update(walking && dt > 0 ? dt * (0.9 + 0.27 * (metres / dt)) : dt)
