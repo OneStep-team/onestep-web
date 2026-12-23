@@ -4,7 +4,9 @@
   - 시선 추적 기준(options.npcSide)을 'LEFT' 로 두어 좌·우 배치와 일치시킨다
   - 통화는 끊김 없이 이어지고(continuous), 서버가 finished 를 줄 때만 끝난다. "한 번 더 해 보기" 버튼은 없다
   - 무응답이 계속돼도 끝나지 않으므로 "그만하기"(통화 종료)를 둔다: 통화 중지 → 카메라·마이크 끄기 → 세션 종료
-  - 하나만 맞았을 때 칭찬처럼 보이지 않게 failureReason 으로 문구를 고른다. 실시간 표정은 참고로만 보여 준다
+  - 하나만 맞았을 때 칭찬처럼 보이지 않게 failureReason 으로 문구를 고른다
+  - 눈맞춤 정도와 정답 표정과 비슷한 정도는 내 화면 하단에 나란한 막대 두 개로 보여 준다(LiveMeter).
+    내 얼굴과 두 표시가 한눈에 보이게 하려는 배치다. 참고용이며 "성공"이라고 쓰지 않는다
   - 체험 모드는 카메라를 켜지 않고 몇 초마다 제출한 것처럼 흐름만 보여 준다
 -->
 <script setup lang="ts">
@@ -14,10 +16,16 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { finishSession, getGamePlaces, getSession } from '@/api/game'
 import { isApiError } from '@/api/http'
+import LiveMeter from '@/components/session/LiveMeter.vue'
 import NpcPortrait from '@/components/session/NpcPortrait.vue'
 import SessionDone from '@/components/session/SessionDone.vue'
 import { ROUTE_NAMES } from '@/constants/routes'
-import { attemptMessage, OUT_OF_CHANCES_MESSAGE } from '@/mediapipe/messages'
+import {
+  attemptMessage,
+  OUT_OF_CHANCES_MESSAGE,
+  TARGET_EXPRESSION_LABELS,
+  tipMessage,
+} from '@/mediapipe/messages'
 import { useVideoLetterCall, type VideoLetterCallOptions } from '@/mediapipe/useVideoLetterCall'
 import { useAuthStore } from '@/stores/auth'
 import { useGameStore } from '@/stores/game'
@@ -78,17 +86,13 @@ const TURN_LABELS: Partial<Record<string, string>> = {
 }
 const turnLabel = computed(() => TURN_LABELS[call.turnState.value] ?? '')
 
-/** 실시간 표정은 참고용. 성공으로 보이지 않게 얼굴이 보이는지만 알려 준다 */
-const liveNotice = computed(() => {
-  const frame = call.liveFrame.value
-  if (!frame || auth.isDemo) {
-    return ''
-  }
-  if (!frame.faceDetected) {
-    return '얼굴이 화면에 보이게 해 주세요'
-  }
-  return frame.isLookingAtNpc === false ? `${npcName.value}를 바라봐 주세요` : ''
-})
+/** 통화 중 따라 해 볼 표정·눈맞춤 도움말 (한 번에 하나) */
+const liveNotice = computed(() => tipMessage(call.guide.value.tip, npcName.value))
+const targetLabel = computed(() => TARGET_EXPRESSION_LABELS[options.targetEmotion])
+/** 아이의 표정·눈맞춤을 재지 않는 동안 */
+const guidePaused = computed(
+  () => call.turnState.value !== 'LISTENING' && call.turnState.value !== 'SPEAKING',
+)
 
 const result = computed(() => call.lastResult.value)
 const resultMessage = computed(() => (result.value ? attemptMessage(result.value) : ''))
@@ -144,6 +148,9 @@ async function load() {
       return
     }
     ready.value = true
+    if (!auth.isDemo) {
+      void call.prepareVoices()
+    }
   } catch (error) {
     loadError.value = errorMessage(error, '영상편지를 불러오지 못했어요.')
   }
@@ -298,19 +305,32 @@ onMounted(load)
                 <Video :size="36" :stroke-width="1.8" />
               </span>
               <span>내 얼굴이 보일 자리</span>
+              <span v-if="isCalling && auth.isDemo" class="call__placeholder-note">
+                표정·눈맞춤 표시는 예시로 움직여요
+              </span>
             </div>
 
-            <span v-if="isCalling && turnLabel" class="call__badge call__badge--state" role="status">
-              {{ turnLabel }}
+            <!-- 안내 자리는 하나: 도움말이 있으면 상태 대신 보여 준다. 얼굴을 가리지 않게 위에 둔다 -->
+            <span
+              v-if="isCalling && (liveNotice || turnLabel)"
+              class="call__badge call__badge--state"
+              :class="{ 'call__badge--tip': liveNotice }"
+              role="status"
+            >
+              {{ liveNotice || turnLabel }}
             </span>
 
-            <p v-if="isCalling && liveNotice" class="call__live-tip">{{ liveNotice }}</p>
-
-            <div class="call__me-footer">
-              <span class="call__nametag">나</span>
+            <span class="call__nametag call__nametag--me">
+              나
               <span v-if="isCalling" class="call__volume" aria-hidden="true">
                 <span :style="{ transform: `scaleX(${call.volume.value})` }" />
               </span>
+            </span>
+
+            <!-- 하단 막대 두 개: 눈맞춤·표정 정도를 한눈에 -->
+            <div v-if="isCalling" class="call__guide" :class="{ 'is-paused': guidePaused }">
+              <LiveMeter label="눈맞춤" :level="call.guide.value.eye" />
+              <LiveMeter :label="targetLabel" :level="call.guide.value.expression" />
             </div>
           </div>
         </div>
@@ -343,7 +363,9 @@ onMounted(load)
               <p v-if="result?.showModelAnswer && result.modelAnswerSpeech" class="call__model">
                 <strong>이렇게 말해 볼까요?</strong>
                 {{
-                  result.modelAnswerExpressionGuide ? `${result.modelAnswerExpressionGuide}로 ` : ''
+                  result.modelAnswerExpressionGuide
+                    ? `${result.modelAnswerExpressionGuide}로 `
+                    : ''
                 }}"{{ result.modelAnswerSpeech }}"
               </p>
               <p v-if="call.notice.value" class="call__error" role="alert">
@@ -662,6 +684,11 @@ onMounted(load)
   }
 }
 
+.call__placeholder-note {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
 .call__badge {
   position: absolute;
   left: 14px;
@@ -689,6 +716,12 @@ onMounted(load)
     border: 1px solid rgb(255 255 255 / 18%);
     color: #e9f6ee;
   }
+
+  &--tip {
+    background: #ffd75e;
+    border-color: transparent;
+    color: #3a2a12;
+  }
 }
 
 .call__caption {
@@ -714,47 +747,28 @@ onMounted(load)
   }
 }
 
-.call__live-tip {
+.call__guide {
   position: absolute;
-  left: 50%;
-  bottom: 52px;
-  transform: translateX(-50%);
-  max-width: calc(100% - 24px);
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgb(255 215 94 / 92%);
-  color: #3a2a12;
-  font-size: 13px;
-  font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding: 44px 22px 18px;
+  // 상자 없이 글자만 읽히게 바닥을 살짝 어둡게 깐다
+  background: linear-gradient(to top, rgb(10 20 15 / 78%), rgb(10 20 15 / 46%) 55%, transparent);
 
-  @include landscape-compact {
-    bottom: 40px;
-    padding: 4px 10px;
-    font-size: 11.5px;
-  }
-}
-
-.call__me-footer {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  pointer-events: none;
-
-  @include landscape-compact {
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
+  // 친구가 생각하거나 말하는 동안에는 재지 않으므로 표시만 흐리게 둔다
+  > * {
+    transition: opacity 0.3s;
   }
 
-  .call__nametag {
-    position: static;
+  &.is-paused > * {
+    opacity: 0.55;
+  }
+
+  @include landscape-compact {
+    gap: 16px;
+    padding: 28px 14px 12px;
   }
 }
 
@@ -779,9 +793,26 @@ onMounted(load)
   }
 }
 
+// 내 이름표는 하단 바와 겹치지 않게 오른쪽 위에 둔다
+.call__nametag--me {
+  left: auto;
+  right: 14px;
+  top: 14px;
+  bottom: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  @include landscape-compact {
+    left: auto;
+    right: 10px;
+    top: 10px;
+    bottom: auto;
+  }
+}
+
 .call__volume {
-  flex: 1;
-  max-width: 140px;
+  width: 44px;
   height: 6px;
   border-radius: 999px;
   background: rgb(255 255 255 / 26%);

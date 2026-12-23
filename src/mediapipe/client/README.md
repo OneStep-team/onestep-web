@@ -15,9 +15,9 @@ FE(Vue 3) 레포의 `src/ai/`로 그대로 복사·연동하는 브라우저 전
 ## `comm_level` 1~3 차등 타이밍 (Java `ChildLevelTimings`와 1:1 동일)
 | `comm_level` | 대화 칭찬 전환 (`dialogueTransitionDelayMs`) | VAD 침묵 종료 (`vadSilenceEndMs`) | 무응답 판정 (`noResponseThresholdMs`) | 발화 전 표정 버퍼 (`preSpeechBufferMs`) | 최소 발화 (`minSpeechMs`) |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| `1` | `6,000ms` | `4,500ms` | `15,000ms` | `2,000ms` | `200ms` |
-| `2` | `4,500ms` | `3,500ms` | `12,000ms` | `2,000ms` | `200ms` |
-| `3` | `3,500ms` | `3,000ms` | `10,000ms` | `2,000ms` | `200ms` |
+| `1` | `3,500ms` | `4,500ms` | `15,000ms` | `2,000ms` | `200ms` |
+| `2` | `2,500ms` | `3,500ms` | `12,000ms` | `2,000ms` | `200ms` |
+| `3` | `2,000ms` | `3,000ms` | `10,000ms` | `2,000ms` | `200ms` |
 
 ## Vue 3 연동 예시
 1. **`SCR-SES-002` (전환 예고 화면 진입 시 — 수동 수락/거절 버튼 유지)**
@@ -43,7 +43,7 @@ FE(Vue 3) 레포의 `src/ai/`로 그대로 복사·연동하는 브라우저 전
      npcSide: 'LEFT',
      continuous: true,
      coachingPack, // GET /api/game/sessions/{sessionId}/coaching-pack 응답 (실시간 하단 피드백 음성 재생용)
-     liveVoiceCoaching: true, // 표정/얼굴 이탈 2초 유지 시 Typecast 코칭 음성 자동 재생 (없으면 ko-KR speechSynthesis 폴백)
+     liveVoiceCoaching: true, // 표정/얼굴 이탈 2초 유지 시 Typecast 코칭 음성 자동 재생 (음성이 없으면 재생하지 않음, 브라우저 내장 음성 미사용)
      onTurnStateChange: (state) => {
        // 'CALIBRATING' | 'LISTENING' | 'SPEAKING' | 'EVALUATING' | 'FEEDBACK' | 'ENDED'
      },
