@@ -79,9 +79,13 @@ const water: Effect = {
       float dist=length(v);
       if(dist<abs(d))d=dot(v,vec2(ab.y,-ab.x))<0.?-dist:dist;
     }
-    vec3 ocean(vec2 p,float t){
+    // 마을 안 바다는 원래 해안선에서, 섬 둘레 바다는 미리 재어 둔 물가 거리로 깊이를 정한다.
+    float shoreDistance(vec2 p){
       float d=100.;
       ${shoreline}
+      return d;
+    }
+    vec3 ocean(vec2 p,float t,float d){
       float along=dot(p,vec2(.82,-.57));
       float tide=.16*sin(along*1.23+t*1.6)+.07*sin(along*2.8-t*1.9);
       float u=1.-abs(mod(along*.12,2.)-1.);
@@ -163,14 +167,16 @@ const water: Effect = {
         vec3 eddy=texture2D(riverColor,vec2(.45,.47)+(p+vec2(5.65,9.65))*.064+.01*sin(p.yx*5.+t)).rgb;
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.09,.36,.51),eddy,.52)*ripple,fork);
       }
-      if(hasSea && sea>.5)diffuseColor.rgb=ocean(p,t);
-      totalEmissiveRadiance+=vec3(1.45,1.52,1.48)*sunlit*(.82+.36*sea);
+      if(hasSea && sea>.5)diffuseColor.rgb=ocean(p,t,vCurrent.z>1.15?vChannel.x:shoreDistance(p));
+      // 넓은 바다에서는 잔무늬가 반복되어 보이므로 반짝임과 물결을 약하게 한다
+      float calm=vCurrent.z>1.15?mix(1.,.16,smoothstep(1.,7.,vChannel.x)):1.;
+      totalEmissiveRadiance+=vec3(1.45,1.52,1.48)*sunlit*(.82+.36*sea)*calm;
       float drift=sin(p.x*1.7+p.y*2.6+t*.43)+sin(p.y*3.4-t*.72);
       float crest=sin(p.x*2.2+p.y*14.-t*2.8+1.7*drift);
       float flicker=sin(p.x*6.1-p.y*3.+t*1.5+drift*2.)+sin(p.y*2.+p.x*4.3-t);
       float glint=smoothstep(.90,1.,crest)*smoothstep(.74,1.7,flicker);
       float wave=sin(p.x*2.8+p.y*4.1-t*1.3+.65*drift);
-      diffuseColor.rgb+=vec3(.03,.043,.05)*wave+vec3(.55,.59,.61)*glint*(.78+sea*.22);
+      diffuseColor.rgb+=vec3(.03,.043,.05)*wave*calm+vec3(.55,.59,.61)*glint*(.78+sea*.22)*calm;
     }
   `,
 }

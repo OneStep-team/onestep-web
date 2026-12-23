@@ -486,8 +486,12 @@ export function contactMap(
     const pos = mesh.geometry.getAttribute('position')
     const uv = new Float32Array(pos.count * 2)
     for (let i = 0; i < pos.count; i++) {
-      uv[2 * i] = 0.5 + pos.getX(i) / SIZE
-      uv[2 * i + 1] = 0.5 + (mesh === ground ? -pos.getY(i) : pos.getZ(i)) / SIZE
+      const x = pos.getX(i)
+      const z = mesh === ground ? -pos.getY(i) : pos.getZ(i)
+      // 마을 밖 바다에는 그늘이 없다. 가장자리 그늘이 길게 늘어지지 않도록 빈 자리를 쓴다
+      const outside = Math.max(Math.abs(x), Math.abs(z)) > SIZE / 2 + 0.01
+      uv[2 * i] = 0.5 + (outside ? -SIZE / 2 : x) / SIZE
+      uv[2 * i + 1] = 0.5 + (outside ? -SIZE / 2 : z) / SIZE
     }
     mesh.geometry.setAttribute('uv1', new T.BufferAttribute(uv, 2))
     mesh.material.aoMap = map
