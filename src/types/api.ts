@@ -16,6 +16,8 @@ export type ServerErrorCode =
   | 'PASSWORD_MISMATCH'
   | 'UNAUTHORIZED'
   | 'LOGIN_FAILED'
+  /** 423: 비밀번호 5회 오류로 1분 잠금 */
+  | 'LOGIN_LOCKED'
   | 'PIN_MISMATCH'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
@@ -46,7 +48,7 @@ export interface PinMismatchResult {
   remainingCount: number
 }
 
-/** 423 PIN_LOCKED 의 result (ISO-8601 시각) */
+/** 423 PIN_LOCKED, LOGIN_LOCKED 의 result (ISO-8601 시각) */
 export interface PinLockedResult {
   lockedUntil: string
 }

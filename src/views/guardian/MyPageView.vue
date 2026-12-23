@@ -374,7 +374,7 @@ onMounted(load)
       >
         <h2 id="mypage-withdraw">회원 탈퇴</h2>
         <p class="mypage__warn">
-          탈퇴하면 아이의 연습 기록과 리포트를 다시 볼 수 없어요. 계속하려면 비밀번호를 적어 주세요.
+          탈퇴하면 아이의 연습 기록과 리포트가 모두 지워지고 되돌릴 수 없어요. 계속하려면 비밀번호를 적어 주세요.
         </p>
         <form class="mypage__form" novalidate @submit.prevent="confirmWithdraw">
           <TextField

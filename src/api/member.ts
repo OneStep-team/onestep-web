@@ -39,7 +39,7 @@ export function changePin(body: ChangePinRequest) {
   return request<void>({ method: 'PATCH', url: '/members/me/pin', data: body })
 }
 
-/** 회원 탈퇴 (GUARDIAN) — 보호자·아동 프로필 함께 비활성, 400 PASSWORD_MISMATCH */
+/** 회원 탈퇴 (GUARDIAN) — 보호자·아이의 정보와 기록을 모두 지운다, 400 PASSWORD_MISMATCH */
 export function withdraw(body: WithdrawRequest) {
   return request<void>({ method: 'DELETE', url: '/members/me', data: body })
 }

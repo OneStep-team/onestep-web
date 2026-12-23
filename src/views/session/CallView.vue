@@ -3,7 +3,7 @@
   - 왼쪽: 친구 화면(NpcPortrait), 오른쪽: 내 카메라. 판정을 기다리거나 친구 말을 듣는 동안에도 카메라를 켜 둔다
   - 시선 추적 기준(options.npcSide)을 'LEFT' 로 두어 좌·우 배치와 일치시킨다
   - 통화는 끊김 없이 이어지고(continuous), 서버가 finished 를 줄 때만 끝난다. "한 번 더 해 보기" 버튼은 없다
-  - 무응답이 계속돼도 끝나지 않으므로 "그만하기"(통화 종료)를 둔다: 통화 중지 → 카메라·마이크 끄기 → 세션 종료
+  - 무응답이 5번 이어지면 자리를 비운 것으로 보고 끝낸다. "그만하기"(통화 종료): 통화 중지 → 카메라·마이크 끄기 → 세션 종료
   - 하나만 맞았을 때 칭찬처럼 보이지 않게 failureReason 으로 문구를 고른다
   - 눈맞춤 정도와 정답 표정과 비슷한 정도는 내 화면 하단에 나란한 막대 두 개로 보여 준다(LiveMeter).
     내 얼굴과 두 표시가 한눈에 보이게 하려는 배치다. 참고용이며 "성공"이라고 쓰지 않는다
@@ -112,6 +112,8 @@ const done = computed(() => {
         title: '잠깐 쉬어 갈까요?',
         message: result.value?.stabilizingMessage ?? '오늘은 여기까지 해요.',
       }
+    case 'AWAY':
+      return { title: '잠깐 쉬어 갈까요?', message: '준비가 되면 다시 만나러 와요.' }
     default:
       return { title: '오늘도 잘했어요', message: OUT_OF_CHANCES_MESSAGE }
   }
@@ -145,6 +147,9 @@ async function load() {
     }
     if (current.status === 'DONE' || current.videoLetterFinished) {
       skipped.value = true
+      if (current.status !== 'DONE') {
+        void call.save()
+      }
       return
     }
     ready.value = true
@@ -191,17 +196,9 @@ async function skip() {
   }
 }
 
-async function stopCall() {
-  try {
-    await call.stop()
-  } catch {
-    // 카메라는 이미 꺼졌다. 종료 요청만 실패했으므로 완료 화면은 그대로 보여 준다
-  }
-}
-
 function goBack() {
   if (isCalling.value) {
-    void stopCall()
+    void call.stop()
     return
   }
   router.push({ name: ROUTE_NAMES.VILLAGE })
@@ -265,7 +262,15 @@ onMounted(load)
         :title="done.title"
         :message="done.message"
         :class="{ 'call__done--celebrate': result?.playEndingAnimation }"
-      />
+      >
+        <div v-if="call.saveFailed.value" class="call__notice" role="alert">
+          <p>연습 기록을 저장하지 못했어요.</p>
+          <button type="button" class="call__btn call__btn--primary" @click="call.save">
+            <RotateCcw :size="18" aria-hidden="true" />
+            다시 저장
+          </button>
+        </div>
+      </SessionDone>
 
       <section v-else-if="session" class="call__stage">
         <div class="call__split">
@@ -408,7 +413,7 @@ onMounted(load)
                 type="button"
                 class="call__btn call__btn--hangup"
                 aria-label="그만하기"
-                @click="stopCall"
+                @click="call.stop()"
               >
                 <PhoneOff :size="19" aria-hidden="true" />
                 통화 종료
@@ -1010,6 +1015,12 @@ onMounted(load)
   font-weight: 600;
   text-align: center;
   color: #e4ede7;
+}
+
+// 완료 카드(밝은 배경) 안의 저장 실패 안내
+.call__done .call__notice {
+  margin-top: 16px;
+  color: #2e2a24;
 }
 
 // 성공 + playEndingAnimation: 친구 얼굴이 한 번 통 튄다

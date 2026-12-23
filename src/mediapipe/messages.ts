@@ -51,7 +51,7 @@ export function attemptMessage(result: VideoLetterResult) {
 }
 
 /** 통화가 끝난 이유. finished 일 때만 쓴다 */
-export type CallEnding = 'SUCCESS' | 'BLOCKED' | 'OUT_OF_CHANCES'
+export type CallEnding = 'SUCCESS' | 'BLOCKED' | 'OUT_OF_CHANCES' | 'AWAY'
 
 export function endingOf(result: VideoLetterResult): CallEnding {
   if (result.isSuccess) {

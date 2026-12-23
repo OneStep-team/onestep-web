@@ -10,7 +10,7 @@
  */
 import { onBeforeUnmount, readonly, ref, shallowRef } from 'vue'
 
-import { finishSession, getCoachingPack, submitVideoLetter } from '@/api/game'
+import { finishSession, getCoachingPack, getSession, submitVideoLetter } from '@/api/game'
 import { isApiError } from '@/api/http'
 import type { CommLevel } from '@/types/member'
 import type { Emotion } from '@/types/topic'
@@ -28,6 +28,8 @@ import type { NpcSide } from './client/types.js'
 
 /** 피드백 음성 음량 (NF1307: 0.5 이하) */
 const FEEDBACK_VOLUME = 0.45
+/** 말이 없거나 얼굴이 안 보이는 시도가 이만큼 이어지면 자리를 비운 것으로 보고 통화를 끝낸다 */
+const MAX_AWAY_ATTEMPTS = 5
 /** 체험 모드: 카메라 없이 이 간격으로 말한 것처럼 제출한다 */
 const DEMO_ATTEMPT_MS = 4000
 /** 체험 모드: 표정·눈맞춤 표시를 예시로 움직이는 간격 */
@@ -112,10 +114,13 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
   const volume = ref(0)
   /** 제출 실패 등 화면에 잠깐 보여 줄 안내 */
   const notice = ref('')
+  /** 세션 종료(연습 기록 저장)가 실패함. 완료 화면에서 다시 저장할 수 있다 */
+  const saveFailed = ref(false)
 
   let ai: VideoLetterAi | null = null
   let stream: MediaStream | null = null
   let finishRequested = false
+  let awayAttempts = 0
   let disposed = false
   let demoTimer: number | undefined
   let demoFrameTimer: number | undefined
@@ -143,13 +148,30 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     finishRequested = true
     try {
       await finishSession(options.sessionId)
-    } catch (error) {
-      // 이미 끝난 세션(409 등)이면 서버가 리포트를 만들고 있으므로 넘어간다
-      if (!isApiError(error) || error.code === 'NETWORK_ERROR') {
-        finishRequested = false
-        throw error
-      }
+      saveFailed.value = false
+    } catch {
+      finishRequested = false
+      saveFailed.value = true
     }
+  }
+
+  /** 시도 처리 중에 통화를 끝낸다. 이어서 { finished: true } 를 돌려주면 client 가 듣기를 멈춘다 */
+  async function endCall(end: CallEnding | null) {
+    ending.value = end
+    phase.value = end ? 'finished' : 'stopped'
+    window.clearInterval(demoFrameTimer)
+    stopTracks()
+    await requestFinish()
+    return { finished: true }
+  }
+
+  /** 응답을 못 받은 사이 서버에서 이미 끝난 세션인지 확인한다 */
+  async function isAlreadyFinished(error: unknown) {
+    if (!isApiError(error) || error.code !== 'INVALID_STATUS') {
+      return false
+    }
+    const session = await getSession(options.sessionId).catch(() => null)
+    return session?.status === 'DONE' || session?.videoLetterFinished === true
   }
 
   async function handleAttempt(metrics: TurnMetrics, audio: Blob | null) {
@@ -161,6 +183,13 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     try {
       result = await submitVideoLetter(options.sessionId, toMetadata(metrics), audio ?? undefined)
     } catch (error) {
+      if (await isAlreadyFinished(error)) {
+        return endCall(null)
+      }
+      awayAttempts = audio ? 0 : awayAttempts + 1
+      if (awayAttempts >= MAX_AWAY_ATTEMPTS) {
+        return endCall('AWAY')
+      }
       // 제출이 실패해도 통화는 이어 간다. 다음 시도를 다시 듣는다
       notice.value =
         isApiError(error) && error.code === 'NETWORK_ERROR'
@@ -178,15 +207,11 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
       await speak(result.feedbackAudios)
     }
     if (result.finished) {
-      ending.value = endingOf(result)
-      phase.value = 'finished'
-      window.clearInterval(demoFrameTimer)
-      stopTracks()
-      await requestFinish().catch(() => {
-        notice.value = '연습 기록을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
-      })
+      return endCall(endingOf(result))
     }
-    return { finished: result.finished }
+    const away = result.failureReason === 'NO_FACE' || result.failureReason === 'NO_RESPONSE'
+    awayAttempts = away ? awayAttempts + 1 : 0
+    return awayAttempts >= MAX_AWAY_ATTEMPTS ? endCall('AWAY') : { finished: false }
   }
 
   /** 친구 음성을 끝까지 들려준다. 통화 중에는 그동안 아이 말로 오인하지 않게 VAD 를 멈춘다 */
@@ -340,6 +365,8 @@ export function useVideoLetterCall(options: VideoLetterCallOptions) {
     guide,
     volume: readonly(volume),
     notice: readonly(notice),
+    saveFailed: readonly(saveFailed),
+    save: requestFinish,
     prepareVoices,
     start,
     startDemo,
