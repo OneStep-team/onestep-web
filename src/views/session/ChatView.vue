@@ -266,6 +266,10 @@ async function choose(choice: GameChoice) {
     }
   } catch (error) {
     chosenIndex.value = null
+    if (isApiError(error) && error.code === 'INVALID_STATUS') {
+      await load()
+      return
+    }
     actionError.value = errorMessage(error, '대답을 보내지 못했어요. 다시 골라 주세요.')
   } finally {
     busy.value = false
@@ -288,6 +292,10 @@ async function close(choice: ClosingChoice) {
     done.value = true
     triggerMotion('done')
   } catch (error) {
+    if (isApiError(error) && error.code === 'INVALID_STATUS') {
+      await load()
+      return
+    }
     actionError.value = errorMessage(error, '다음으로 넘어가지 못했어요. 다시 눌러 주세요.')
   } finally {
     closingBusy.value = null

@@ -7,7 +7,7 @@ export function signup(body: SignupRequest) {
   return request<SignupResponse>({ method: 'POST', url: '/members', data: body })
 }
 
-/** 로그인 — MEMBER 토큰 발급, 401 LOGIN_FAILED */
+/** 로그인 — MEMBER 토큰 발급, 401 LOGIN_FAILED / 423 LOGIN_LOCKED */
 export function login(body: LoginRequest) {
   return request<TokenResponse>({ method: 'POST', url: '/auth/login', data: body })
 }

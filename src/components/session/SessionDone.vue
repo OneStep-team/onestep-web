@@ -42,6 +42,7 @@ const router = useRouter()
     <div class="session-done__body">
       <h2 class="session-done__title">{{ title }}</h2>
       <p class="session-done__message">{{ message }}</p>
+      <slot />
       <button
         type="button"
         class="session-done__button"

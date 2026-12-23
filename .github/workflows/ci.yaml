@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run type-check
+      - run: npx oxlint .
+      - run: npx eslint .
+      - run: npm test
+      - run: npm run build-only
+
+  face-code:
+    # 표정·눈맞춤 코드는 onestep-ai 에서 복사해 온다. 한쪽만 고치면 여기서 알려 준다.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: OneStep-team/onestep-ai
+          path: onestep-ai
+      - name: onestep-ai 와 같은지 비교
+        run: |
+          for file in onestep-ai/mediapipe-client/src/*.js; do
+            diff --strip-trailing-cr -wB "$file" "src/mediapipe/client/$(basename "$file")"
+          done
