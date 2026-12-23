@@ -32,7 +32,7 @@ export interface NpcDefinition {
 
 export const NPCS: readonly NpcDefinition[] = [
   // 놀이터: 미끄럼틀·그네·모래놀이터 사이 빈터
-  { modelKey: 'npc_minsu', name: '민수', position: [-12.9, -0.9], image: minsuUrl },
+  { modelKey: 'npc_minsu', name: '민수', position: [-12.9, -0.9], image: minsuUrl, model: 'minsu' },
   // 빵집: 가게 앞 테라스 옆
   { modelKey: 'npc_jiyu', name: '지유', position: [11.4, 2.6], image: jiyuUrl, model: 'jiyu' },
 ]
@@ -48,14 +48,15 @@ const VILLAGER_IMAGES = import.meta.glob<string>('@/assets/images/character/vill
   import: 'default',
 })
 
-/** 마을 주민: 대화는 아직 없고, 마을을 채우는 이웃이다 (그림 파일 이름, 마을 지도 단위 좌표 [x, z]) */
+/**
+ * 마을 주민: 대화는 아직 없고, 마을을 채우는 이웃이다 (모델·그림 파일 이름, 마을 지도 단위 좌표 [x, z]).
+ * 3D 모델(public/models/characters/<key>.glb)이 있는 주민만 둔다
+ */
 const VILLAGERS: readonly (readonly [key: string, x: number, z: number])[] = [
   // 분수 광장 벤치 옆 할머니·할아버지
   ['grandma', -3.6, 1.73],
   ['grandpa', -2.59, 0.41],
-  // 남쪽 입구와 큰길
-  ['guardian', 1, 15.5],
-  ['kid_hoodie', 0.85, 9.98],
+  // 남쪽 큰길
   ['doctor', 5, 10],
   // 오두막 정원과 우편배달부
   ['gardener', -8.62, 8.92],
@@ -66,30 +67,20 @@ const VILLAGERS: readonly (readonly [key: string, x: number, z: number])[] = [
   ['police', 15, -13],
   // 빵집 테라스 바리스타
   ['barista', 15, 3.5],
-  // 시냇가 화가와 광장 동쪽 아이
+  // 시냇가 화가
   ['painter', 3.82, -2.82],
-  ['kid_star', 6.5, 5.25],
-  // 놀이터 아이들
+  // 놀이터 아이
   ['kid_bow', -10.54, 3.19],
-  ['kid_braid', -16.65, 1.48],
-  ['kid_bun', -8.81, -3.96],
   // 바닷가
-  ['kid_bottle', -14, -14],
   ['kid_vest', -17, -15.5],
 ]
-
-/** 그림 대신 3D 모델(public/models/characters/<key>.glb)로 서 있는 주민 */
-const MODELLED = new Set([
-  'kid_vest', 'kid_bow', 'kid_pigtail', 'librarian', 'grandma', 'police', 'gardener',
-  'doctor', 'grandpa', 'mail', 'barista', 'painter',
-])
 
 /** 그리는 순서: 대화할 수 있는 NPC 가 먼저 온다 (headOf·distances 의 번호는 NPCS 와 같다) */
 const ACTORS = [
   ...NPCS.map((npc) => ({ modelKey: npc.modelKey as string | null, position: npc.position, image: npc.image, model: npc.model ?? null })),
   ...VILLAGERS.flatMap(([key, x, z]) => {
     const image = VILLAGER_IMAGES[`/src/assets/images/character/villagers/${key}.webp`]
-    return image ? [{ modelKey: null as string | null, position: [x, z] as [number, number], image, model: MODELLED.has(key) ? key : null }] : []
+    return image ? [{ modelKey: null as string | null, position: [x, z] as [number, number], image, model: key }] : []
   }),
 ]
 
